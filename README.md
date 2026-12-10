@@ -1,6 +1,10 @@
 # c2zig
 
-[![CI](https://github.com/gke0op/c2zig/actions/workflows/ci.yml/badge.svg)](https://github.com/gke0op/c2zig/actions/workflows/ci.yml)
+<p align="center">
+  <img src="docs/c2zig-hero.svg" alt="c2zig — Deterministic C-to-Zig 0.17 Transpiler Pipeline and Benchmarks vs zig cc -O3" width="100%" />
+</p>
+
+[![CI](https://img.shields.io/github/actions/workflow/status/gke0op/c2zig/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/gke0op/c2zig/actions/workflows/ci.yml)
 ![Zig 0.17.0](https://img.shields.io/badge/zig-0.17.0-f7a41d?style=flat-square)
 ![v0.1.1](https://img.shields.io/badge/version-v0.1.1-blue?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)
@@ -73,26 +77,6 @@ Pass `--pure-zig-abi` to emit idiomatic camelCase pure-Zig APIs (`std.mem.Alloca
 2. **Zero wrapper disguises**: Output emits direct Zig functions, types, and `@Vector` expressions rather than opaque C-runtime wrappers.
 3. **Fail-closed AST/Sema rollback**: Any pass that fails Zig AST or Sema validation rolls back cleanly to the last verified state.
 4. **C-parity performance**: Generated Zig targets parity with or better than `zig cc -O3` on both native and WebAssembly builds.
-
-## Verified Benchmarks
-
-All figures below are measured on the `v0.1.0` compiler release against `zig cc -O3`:
-
-| Suite / Codebase | Scale | Result |
-| --- | --- | --- |
-| Upstream C corpus | 37 / 37 repos (480,352 C LOC) | One-shot transpiled; 23 / 23 live bit-exact differential proofs vs `zig cc -O3` |
-| **SQLite 3.55.0** | 276,609 C LOC -> 103,913 Zig LOC (2,420 pure-Zig fns) | Bit-exact across 5 workloads + 200 dynamic SQL queries; **0.9994x** best / **1.0021x** median vs `zig cc -O3` |
-| **Meta Zstandard v1.5.7** | 28,111 C LOC -> 57,401 Zig LOC (3.49 s transpile) | 99.55% pure-Zig coverage (16/16 hot fns lifted, 5 cold demoted externs); bit-exact frames across Levels 1, 3, 6, 12, 19 |
-| **Lua 5.4.7** | 30,098 C LOC (20 / 20 TUs) | 100% C-free VM (`luaV_execute` 83-opcode loop lifted); 6 / 6 Lua programs bit-exact |
-| **7-Engine Multi-TU Geomean** | `kissfft`, `libccd`, `tinygl`, `plutovg`, `renderer`, `ik`, `libfixmath` | **0.6170x** Native Zig `-OReleaseFast` (1.62x faster than `zig cc -O3`); **0.7682x** V8 WebAssembly `+simd128` |
-| **Zero-Import WebAssembly** | 70 / 70 Tier-2 C libraries | Instantiates via `WebAssembly.instantiate(bytes, {})` with **0** host imports |
-| **Cross-ISA SIMD Lifting** | 56 SSE/SSE2 intrinsics -> Zig `@Vector` | Bit-exact across `x86_64`, `aarch64`, `riscv64`, and `wasm32-freestanding` (`+simd128`) |
-
-To verify upstream one-shot transpilation and `-OReleaseFast` object compilation of SQLite 3.55.0, Lua 5.4.7, and Zstandard 1.5.7 locally (downloads pinned upstream tarballs into `/tmp`):
-
-```sh
-./bench/verify_upstream.sh
-```
 
 ## Known Boundaries
 
