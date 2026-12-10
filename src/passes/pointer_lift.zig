@@ -568,14 +568,20 @@ pub fn lowerDirectExternLibcAndMath(gpa: Allocator, src_z: [:0]const u8) ![:0]u8
     if (used_kinds[@intFromEnum(TargetKind.trunc32)] and std.mem.indexOf(u8, body, "fn c2zTruncF32(") == null)
         try hdr.appendSlice(a, "inline fn c2zTruncF32(x: f32) f32 { return @trunc(x); }\n");
 
+    const any_heap = used_kinds[@intFromEnum(TargetKind.malloc)] or
+        used_kinds[@intFromEnum(TargetKind.calloc)] or
+        used_kinds[@intFromEnum(TargetKind.realloc)] or
+        used_kinds[@intFromEnum(TargetKind.free)];
+    if (any_heap and std.mem.indexOf(u8, body, "fn c2zZeroLibcBacking(") == null)
+        try hdr.appendSlice(a, ZERO_LIBC_HEAP_CORE);
     if (used_kinds[@intFromEnum(TargetKind.malloc)] and std.mem.indexOf(u8, body, "fn c2zHeapMalloc(") == null)
-        try hdr.appendSlice(a, "fn c2zHeapMalloc(sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.malloc(sz);\n    return null;\n}\n");
+        try hdr.appendSlice(a, ZERO_LIBC_HEAP_MALLOC_FN);
     if (used_kinds[@intFromEnum(TargetKind.calloc)] and std.mem.indexOf(u8, body, "fn c2zHeapCalloc(") == null)
-        try hdr.appendSlice(a, "fn c2zHeapCalloc(cnt: usize, sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.calloc(cnt, sz);\n    return null;\n}\n");
+        try hdr.appendSlice(a, ZERO_LIBC_HEAP_CALLOC_FN);
     if (used_kinds[@intFromEnum(TargetKind.realloc)] and std.mem.indexOf(u8, body, "fn c2zHeapRealloc(") == null)
-        try hdr.appendSlice(a, "fn c2zHeapRealloc(ptr: ?*anyopaque, sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.realloc(ptr, sz);\n    return null;\n}\n");
+        try hdr.appendSlice(a, ZERO_LIBC_HEAP_REALLOC_FN);
     if (used_kinds[@intFromEnum(TargetKind.free)] and std.mem.indexOf(u8, body, "fn c2zHeapFree(") == null)
-        try hdr.appendSlice(a, "fn c2zHeapFree(ptr: ?*anyopaque) void {\n    if (@import(\"builtin\").link_libc) @import(\"std\").c.free(ptr);\n}\n");
+        try hdr.appendSlice(a, ZERO_LIBC_HEAP_FREE_FN);
     if (used_kinds[@intFromEnum(TargetKind.abort)] and std.mem.indexOf(u8, body, "fn c2zHeapAbort(") == null)
         try hdr.appendSlice(a, "fn c2zHeapAbort() noreturn {\n    if (@import(\"builtin\").link_libc) @import(\"std\").c.abort();\n    @trap();\n}\n");
 
@@ -596,6 +602,115 @@ pub fn lowerDirectExternLibcAndMath(gpa: Allocator, src_z: [:0]const u8) ![:0]u8
     if (hdr.items.len == 0) return gpa.dupeSentinel(u8, body, 0);
     try hdr.appendSlice(a, body);
     return gpa.dupeSentinel(u8, hdr.items, 0);
+}
+
+pub const ZERO_LIBC_HEAP_CORE =
+    \\fn c2zZeroLibcBacking() @import("std").mem.Allocator {
+    \\    if (@import("builtin").cpu.arch.isWasm()) return @import("std").heap.wasm_allocator;
+    \\    return @import("std").heap.page_allocator;
+    \\}
+    \\fn c2zZeroLibcAlloc(sz: usize) ?*anyopaque {
+    \\    const payload: usize = if (sz == 0) 1 else sz;
+    \\    const ov = @addWithOverflow(payload, 16);
+    \\    if (ov[1] != 0) return null;
+    \\    const total = ov[0];
+    \\    const gpa = c2zZeroLibcBacking();
+    \\    const raw = gpa.rawAlloc(total, .fromByteUnits(16), @returnAddress()) orelse return null;
+    \\    @import("std").mem.writeInt(usize, raw[0..@sizeOf(usize)], total, .little);
+    \\    @import("std").mem.writeInt(usize, raw[@sizeOf(usize)..][0..@sizeOf(usize)], payload, .little);
+    \\    return @ptrCast(raw + 16);
+    \\}
+    \\fn c2zZeroLibcFree(ptr: ?*anyopaque) void {
+    \\    const p = ptr orelse return;
+    \\    const raw: [*]u8 = @as([*]u8, @ptrCast(p)) - 16;
+    \\    const total = @import("std").mem.readInt(usize, raw[0..@sizeOf(usize)], .little);
+    \\    const gpa = c2zZeroLibcBacking();
+    \\    gpa.rawFree(raw[0..total], .fromByteUnits(16), @returnAddress());
+    \\}
+    \\fn c2zZeroLibcCalloc(cnt: usize, sz: usize) ?*anyopaque {
+    \\    const prod = @mulWithOverflow(cnt, sz);
+    \\    if (prod[1] != 0) return null;
+    \\    const bytes = prod[0];
+    \\    const p = c2zZeroLibcAlloc(bytes) orelse return null;
+    \\    if (bytes != 0) @memset(@as([*]u8, @ptrCast(p))[0..bytes], 0);
+    \\    return p;
+    \\}
+    \\fn c2zZeroLibcRealloc(ptr: ?*anyopaque, sz: usize) ?*anyopaque {
+    \\    const p = ptr orelse return c2zZeroLibcAlloc(sz);
+    \\    if (sz == 0) {
+    \\        c2zZeroLibcFree(p);
+    \\        return null;
+    \\    }
+    \\    const raw: [*]u8 = @as([*]u8, @ptrCast(p)) - 16;
+    \\    const oldPayload = @import("std").mem.readInt(usize, raw[@sizeOf(usize)..][0..@sizeOf(usize)], .little);
+    \\    if (sz <= oldPayload) {
+    \\        @import("std").mem.writeInt(usize, raw[@sizeOf(usize)..][0..@sizeOf(usize)], sz, .little);
+    \\        return p;
+    \\    }
+    \\    const fresh = c2zZeroLibcAlloc(sz) orelse return null;
+    \\    if (oldPayload != 0) @memcpy(@as([*]u8, @ptrCast(fresh))[0..oldPayload], @as([*]const u8, @ptrCast(p))[0..oldPayload]);
+    \\    c2zZeroLibcFree(p);
+    \\    return fresh;
+    \\}
+    \\
+;
+
+pub const ZERO_LIBC_HEAP_MALLOC_FN =
+    "fn c2zHeapMalloc(sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.malloc(sz);\n    return c2zZeroLibcAlloc(sz);\n}\n";
+pub const ZERO_LIBC_HEAP_CALLOC_FN =
+    "fn c2zHeapCalloc(cnt: usize, sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.calloc(cnt, sz);\n    return c2zZeroLibcCalloc(cnt, sz);\n}\n";
+pub const ZERO_LIBC_HEAP_REALLOC_FN =
+    "fn c2zHeapRealloc(ptr: ?*anyopaque, sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.realloc(ptr, sz);\n    return c2zZeroLibcRealloc(ptr, sz);\n}\n";
+pub const ZERO_LIBC_HEAP_FREE_FN =
+    "fn c2zHeapFree(ptr: ?*anyopaque) void {\n    if (@import(\"builtin\").link_libc) {\n        @import(\"std\").c.free(ptr);\n        return;\n    }\n    c2zZeroLibcFree(ptr);\n}\n";
+
+/// Upgrades stubbed `c2zHeapMalloc/Calloc/Realloc/Free` helpers (where `!link_libc` returned `null` or was a no-op)
+/// to the 16-byte-aligned header allocator (`ZERO_LIBC_HEAP_CORE`), verified via `std.zig.Ast.parse`.
+pub fn upgradeZeroLibcHeapHelpers(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
+    const old_malloc = "fn c2zHeapMalloc(sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.malloc(sz);\n    return null;\n}\n";
+    const old_calloc = "fn c2zHeapCalloc(cnt: usize, sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.calloc(cnt, sz);\n    return null;\n}\n";
+    const old_realloc = "fn c2zHeapRealloc(ptr: ?*anyopaque, sz: usize) ?*anyopaque {\n    if (@import(\"builtin\").link_libc) return @import(\"std\").c.realloc(ptr, sz);\n    return null;\n}\n";
+    const old_free = "fn c2zHeapFree(ptr: ?*anyopaque) void {\n    if (@import(\"builtin\").link_libc) @import(\"std\").c.free(ptr);\n}\n";
+
+    var cur: []u8 = try gpa.dupe(u8, src_z);
+    errdefer gpa.free(cur);
+    var changed = false;
+
+    const pairs = [_]struct { old: []const u8, new: []const u8 }{
+        .{ .old = old_malloc, .new = ZERO_LIBC_HEAP_MALLOC_FN },
+        .{ .old = old_calloc, .new = ZERO_LIBC_HEAP_CALLOC_FN },
+        .{ .old = old_realloc, .new = ZERO_LIBC_HEAP_REALLOC_FN },
+        .{ .old = old_free, .new = ZERO_LIBC_HEAP_FREE_FN },
+    };
+    for (pairs) |pr| {
+        if (std.mem.indexOf(u8, cur, pr.old) != null) {
+            const nxt = try std.mem.replaceOwned(u8, gpa, cur, pr.old, pr.new);
+            gpa.free(cur);
+            cur = nxt;
+            changed = true;
+        }
+    }
+
+    if (!changed) {
+        gpa.free(cur);
+        return gpa.dupeSentinel(u8, src_z, 0);
+    }
+
+    if (std.mem.indexOf(u8, cur, "fn c2zZeroLibcBacking(") == null) {
+        const with_core = try std.mem.concat(gpa, u8, &.{ ZERO_LIBC_HEAP_CORE, cur });
+        gpa.free(cur);
+        cur = with_core;
+    }
+
+    const cand = try gpa.dupeSentinel(u8, cur, 0);
+    gpa.free(cur);
+    var tree = try Ast.parse(gpa, cand, .{ .mode = .zig });
+    defer tree.deinit(gpa);
+    if (tree.errors.len != 0) {
+        gpa.free(cand);
+        return gpa.dupeSentinel(u8, src_z, 0);
+    }
+    return cand;
 }
 
 pub fn deduplicateCallbackFnPtrsAndCastHelpers(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
