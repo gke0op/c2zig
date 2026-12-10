@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ZIG="${ZIG_BIN:-zig}"
 C2ZIG="${C2ZIG_BIN:-$ROOT/zig-out/bin/c2zig}"
-WORK="/tmp/c2zig_boss_bench"
+WORK="/tmp/c2zig_verify"
 TARGET="${1:-all}"
 
 if [[ ! -x "$C2ZIG" ]]; then

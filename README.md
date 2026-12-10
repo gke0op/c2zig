@@ -1,5 +1,9 @@
 # c2zig
 
+![Zig 0.17.0](https://img.shields.io/badge/zig-0.17.0-f7a41d?style=flat-square)
+![v0.1.0](https://img.shields.io/badge/version-v0.1.0-blue?style=flat-square)
+![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)
+
 Deterministic, pure-Zig C-to-Zig 0.17 transpiler — one-shots SQLite, Lua, and Zstd into wrapper-free, C-speed Zig and zero-import WebAssembly.
 
 ## Quick Start
@@ -10,11 +14,13 @@ Requires Zig 0.17.0.
 zig build -Doptimize=ReleaseSafe
 ```
 
-Transpile a C translation unit into natural, wrapper-free Zig:
+Transpile a single C translation unit, a `compile_commands.json` workspace, or audit generated output:
 
 ```sh
 ./zig-out/bin/c2zig input.c --natural-zig -o output.zig
 ./zig-out/bin/c2zig input.c --natural-zig --wasm -o output_wasm.zig
+./zig-out/bin/c2zig workspace --compile-commands compile_commands.json --output-dir out/
+./zig-out/bin/c2zig audit output.zig
 ```
 
 Run the unit, cross-ISA SIMD, and live differential (`zig cc -O3` vs `c2zig --natural-zig`) test suites:
