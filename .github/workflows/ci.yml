@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Zig 0.17.0
+        run: |
+          curl -sL https://ziglang.org/download/0.17.0/zig-x86_64-linux-0.17.0.tar.xz \
+            | tar -xJ -C /tmp
+          echo "/tmp/zig-x86_64-linux-0.17.0" >> "$GITHUB_PATH"
+
+      - name: Verify Zig version
+        run: zig version
+
+      - name: Build c2zig (ReleaseSafe)
+        run: zig build -Doptimize=ReleaseSafe
+
+      - name: Run unit tests, live C-vs-Zig diff, wasm32 zero-import, and cross-ISA SIMD suite
+        run: zig build test -Doptimize=ReleaseSafe
+
+      - name: Smoke test CLI
+        run: |
+          ./zig-out/bin/c2zig --version
+          ./zig-out/bin/c2zig --help
