@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -26,9 +29,63 @@ jobs:
         run: zig build -Doptimize=ReleaseSafe
 
       - name: Run unit tests, live C-vs-Zig diff, wasm32 zero-import, and cross-ISA SIMD suite
-        run: zig build test -Doptimize=ReleaseSafe
+        run: zig build test -Doptimize=ReleaseSafe --summary all
 
-      - name: Smoke test CLI
+      - name: Smoke test CLI (zero--lc build-obj, --wasm 0-import rle.c, audit --strict, workspace --output-dir)
         run: |
           ./zig-out/bin/c2zig --version
           ./zig-out/bin/c2zig --help
+
+          mkdir -p /tmp/ci_smoke
+          ./zig-out/bin/c2zig tests/fixtures/rle.c -o /tmp/ci_smoke/rle_native.zig
+          zig build-obj -OReleaseSafe -femit-bin=/tmp/ci_smoke/rle_native.o /tmp/ci_smoke/rle_native.zig
+          ./zig-out/bin/c2zig audit /tmp/ci_smoke/rle_native.zig
+
+          ./zig-out/bin/c2zig tests/fixtures/rle.c --pure-zig-abi -o /tmp/ci_smoke/rle_pure.zig
+          ./zig-out/bin/c2zig audit /tmp/ci_smoke/rle_pure.zig --strict
+
+          ./zig-out/bin/c2zig tests/fixtures/rle.c --wasm -o /tmp/ci_smoke/rle_wasm.zig
+          zig build-exe -OReleaseSafe -fno-entry -rdynamic -target wasm32-freestanding \
+            -femit-bin=/tmp/ci_smoke/rle.wasm /tmp/ci_smoke/rle_wasm.zig
+          python3 -c '
+          data = open("/tmp/ci_smoke/rle.wasm", "rb").read()
+          assert data[:4] == b"\x00asm"
+          pos = 8
+          imports = 0
+          while pos < len(data):
+              sec = data[pos]; pos += 1
+              ln = 0; sh = 0
+              while True:
+                  b = data[pos]; pos += 1
+                  ln |= (b & 0x7f) << sh
+                  if not (b & 0x80): break
+                  sh += 7
+              if sec == 2:
+                  p = pos; sh = 0
+                  while True:
+                      b = data[p]; p += 1
+                      imports |= (b & 0x7f) << sh
+                      if not (b & 0x80): break
+                      sh += 7
+              pos += ln
+          assert imports == 0, f"expected 0 Wasm imports, got {imports}"
+          print("rle.wasm imports =", imports)
+          '
+
+          cat > /tmp/ci_smoke/compile_commands.json <<EOF
+          [
+            {
+              "directory": "$PWD",
+              "command": "cc -c tests/fixtures/crc32.c -o crc32.o",
+              "file": "tests/fixtures/crc32.c"
+            },
+            {
+              "directory": "$PWD",
+              "command": "cc -c tests/fixtures/ringbuf.c -o ringbuf.o",
+              "file": "tests/fixtures/ringbuf.c"
+            }
+          ]
+          EOF
+          ./zig-out/bin/c2zig workspace --compile-commands /tmp/ci_smoke/compile_commands.json --output-dir /tmp/ci_smoke/ws_out
+          test -f /tmp/ci_smoke/ws_out/WORKSPACE_MANIFEST.json
+          test -f /tmp/ci_smoke/ws_out/root.zig

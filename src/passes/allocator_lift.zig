@@ -348,7 +348,7 @@ pub fn liftHeapAllocatorsWithStats(gpa: Allocator, src_z: [:0]const u8) !LiftRes
         if (std.mem.eql(u8, name, "c2zCastPtr")) has_cast_ptr = true;
         if (std.mem.eql(u8, name, "C2zCPtr")) has_cptr_type = true;
 
-        if (isHeapHelperName(name)) {
+        if (isHeapHelperName(name) or std.mem.startsWith(u8, name, "c2zZeroLibc")) {
             if (std.mem.eql(u8, name, "c2zHeapMalloc")) has_malloc = true;
             if (std.mem.eql(u8, name, "c2zHeapCalloc")) has_calloc = true;
             if (std.mem.eql(u8, name, "c2zHeapRealloc")) has_realloc = true;

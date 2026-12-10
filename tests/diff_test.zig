@@ -1,6 +1,7 @@
 //! Live differential test suite: compiles C fixtures with `zig cc -O3` and
-//! `c2zig --natural-zig` (`-OReleaseSafe`), asserts bit-exact output parity,
-//! verifies zero wrapper disguises, and checks zero-import `wasm32-freestanding` linking.
+//! `c2zig` (`-OReleaseSafe`, zero `-lc` on native object builds), asserts bit-exact
+//! output parity, verifies zero wrapper disguises, and checks zero-import
+//! `wasm32-freestanding` linking across all 4 fixtures (`crc32`, `ringbuf`, `matrix3`, `rle`).
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -143,11 +144,11 @@ test "live differential C vs c2zig --natural-zig bit-exact parity and zero-impor
         try std.testing.expect(std.mem.indexOf(u8, z_src, "C2zCPtrLazy") == null);
         try std.testing.expect(std.mem.indexOf(u8, z_src, "C2zCFn") == null);
 
-        // 3. Compile transpiled Zig to native object (-OReleaseSafe, -lc for libc-backed fixtures)
+        // 3. Compile transpiled Zig to native object WITHOUT -lc (-OReleaseSafe)
         const emit_arg = try std.fmt.allocPrint(gpa, "-femit-bin={s}", .{obj_path});
         defer gpa.free(emit_arg);
         const r_obj = try std.process.run(gpa, io, .{
-            .argv = &.{ zig_exe, "build-obj", "-OReleaseSafe", "-lc", emit_arg, z_path },
+            .argv = &.{ zig_exe, "build-obj", "-OReleaseSafe", emit_arg, z_path },
             .stderr_limit = .limited(2 << 20),
         });
         defer gpa.free(r_obj.stdout);
@@ -157,8 +158,8 @@ test "live differential C vs c2zig --natural-zig bit-exact parity and zero-impor
             return error.ZigObjFailed;
         }
 
-        // 4. Verify zero-import wasm32-freestanding executable link for non-libc fixtures
-        if (!std.mem.eql(u8, name, "rle")) {
+        // 4. Verify zero-import wasm32-freestanding executable link across ALL 4 fixtures (including rle.c)
+        {
             const wasm_z = try std.fmt.allocPrint(gpa, "{s}/{s}_wasm.zig", .{ work, name });
             defer gpa.free(wasm_z);
             const wasm_bin = try std.fmt.allocPrint(gpa, "{s}/{s}.wasm", .{ work, name });
@@ -188,9 +189,9 @@ test "live differential C vs c2zig --natural-zig bit-exact parity and zero-impor
             defer gpa.free(w_emit);
             const r_wlink = try std.process.run(gpa, io, .{
                 .argv = &.{
-                    zig_exe,             "build-exe",
-                    "-OReleaseSafe",     "-fno-entry",
-                    "-rdynamic",         "-target",
+                    zig_exe,               "build-exe",
+                    "-OReleaseSafe",       "-fno-entry",
+                    "-rdynamic",           "-target",
                     "wasm32-freestanding", w_emit,
                     wasm_z,
                 },
@@ -214,11 +215,11 @@ test "live differential C vs c2zig --natural-zig bit-exact parity and zero-impor
     const ref_bin = work ++ "/diff_ref";
     const r_ref = try std.process.run(gpa, io, .{
         .argv = &.{
-            zig_exe,                 "cc",
-            "-O3",                   drv_path,
-            "tests/fixtures/crc32.c", "tests/fixtures/ringbuf.c",
+            zig_exe,                    "cc",
+            "-O3",                      drv_path,
+            "tests/fixtures/crc32.c",   "tests/fixtures/ringbuf.c",
             "tests/fixtures/matrix3.c", "tests/fixtures/rle.c",
-            "-o",                    ref_bin,
+            "-o",                       ref_bin,
         },
         .stderr_limit = .limited(2 << 20),
     });
@@ -229,7 +230,7 @@ test "live differential C vs c2zig --natural-zig bit-exact parity and zero-impor
         return error.RefBuildFailed;
     }
 
-    // 6. Link transpiled Zig objects with C driver
+    // 6. Link transpiled zero-libc Zig objects with C driver
     const zig_bin = work ++ "/diff_zig";
     var ld_argv: std.ArrayListUnmanaged([]const u8) = .empty;
     defer ld_argv.deinit(gpa);
@@ -248,7 +249,7 @@ test "live differential C vs c2zig --natural-zig bit-exact parity and zero-impor
         return error.ZigLinkFailed;
     }
 
-    // 7. Execute both and assert bit-exact output parity
+    // 7. Execute both and assert bit-exact output parity (including RLE=437575b4)
     const out_ref = try std.process.run(gpa, io, .{ .argv = &.{ref_bin} });
     defer gpa.free(out_ref.stdout);
     defer gpa.free(out_ref.stderr);
@@ -260,4 +261,5 @@ test "live differential C vs c2zig --natural-zig bit-exact parity and zero-impor
     try std.testing.expect(exitedOk(out_zig.term));
 
     try std.testing.expectEqualStrings(out_ref.stdout, out_zig.stdout);
+    try std.testing.expect(std.mem.indexOf(u8, out_zig.stdout, "RLE=437575b4") != null);
 }

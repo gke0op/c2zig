@@ -23,9 +23,9 @@ pub fn build(b: *std.Build) void {
     const run_step = b.step("run", "Run c2zig");
     run_step.dependOn(&run_cmd.step);
 
-    // 1. Core unit tests
+    // 1. Core unit tests (rooted at src/main.zig so all modular passes run)
     const unit_mod = b.createModule(.{
-        .root_source_file = b.path("src/pipeline.zig"),
+        .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,

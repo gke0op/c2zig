@@ -1656,6 +1656,23 @@ pub fn generateWorkspaceBuildZig(gpa: Allocator, lib_name: []const u8, link_libc
     return gpa.dupe(u8, out.written());
 }
 
+fn defaultWorkspaceTargetTriple() []const u8 {
+    const builtin = @import("builtin");
+    return switch (builtin.os.tag) {
+        .macos => switch (builtin.cpu.arch) {
+            .aarch64 => "aarch64-macos",
+            .x86_64 => "x86_64-macos",
+            else => "aarch64-macos",
+        },
+        .linux => switch (builtin.cpu.arch) {
+            .aarch64 => "aarch64-linux-gnu",
+            .riscv64 => "riscv64-linux-gnu",
+            else => "x86_64-linux-gnu",
+        },
+        else => "x86_64-linux-gnu",
+    };
+}
+
 pub fn runProjectCmd(
     gpa: Allocator,
     io: std.Io,
@@ -1668,13 +1685,14 @@ pub fn runProjectCmd(
     var lib_name: []const u8 = "c2z_workspace";
     var report_path: []const u8 = "";
     var zig_bin: []const u8 = "";
-    var target_triple: []const u8 = "x86_64-linux-gnu";
+    var target_triple: []const u8 = defaultWorkspaceTargetTriple();
     var global_cache_dir: []const u8 = "";
     var local_cache_dir: []const u8 = "";
     var max_sema_checks: []const u8 = "";
-    var work_root: []const u8 = "/var/tmp/c2zig_project_work";
+    var explicit_work_root: ?[]const u8 = null;
     var pure_zig_abi = false;
     var idiomatic_slices = true;
+    var keep_wrappers = false;
     var quiet = false;
 
     var i: usize = 1;
@@ -1684,7 +1702,11 @@ pub fn runProjectCmd(
         if (std.mem.eql(u8, f, "--compile-commands") or std.mem.eql(u8, f, "--input")) {
             cc_json_path = nxt;
             i += 1;
-        } else if (std.mem.eql(u8, f, "--out-dir") or std.mem.eql(u8, f, "--output")) {
+        } else if (std.mem.eql(u8, f, "--out-dir") or
+            std.mem.eql(u8, f, "--output-dir") or
+            std.mem.eql(u8, f, "--output") or
+            std.mem.eql(u8, f, "-o"))
+        {
             out_dir = nxt;
             i += 1;
         } else if (std.mem.eql(u8, f, "--lib-name")) {
@@ -1699,6 +1721,8 @@ pub fn runProjectCmd(
         } else if (std.mem.eql(u8, f, "--target")) {
             target_triple = nxt;
             i += 1;
+        } else if (std.mem.eql(u8, f, "--wasm")) {
+            target_triple = "wasm32-freestanding";
         } else if (std.mem.eql(u8, f, "--global-cache-dir")) {
             global_cache_dir = nxt;
             i += 1;
@@ -1711,21 +1735,40 @@ pub fn runProjectCmd(
         } else if (std.mem.eql(u8, f, "--quiet")) {
             quiet = true;
         } else if (std.mem.eql(u8, f, "--work-dir")) {
-            work_root = nxt;
+            explicit_work_root = nxt;
             i += 1;
         } else if (std.mem.eql(u8, f, "--pure-zig-abi")) {
             pure_zig_abi = true;
         } else if (std.mem.eql(u8, f, "--no-idiomatic-slices")) {
             idiomatic_slices = false;
+        } else if (std.mem.eql(u8, f, "--keep-wrappers")) {
+            keep_wrappers = true;
+        } else if (std.mem.eql(u8, f, "--natural-zig") or std.mem.eql(u8, f, "--no-wrappers")) {
+            keep_wrappers = false;
         }
     }
 
     if (cc_json_path.len == 0 or out_dir.len == 0) return error.MissingCompileCommandsOrOutDir;
 
     const t0 = std.Io.Clock.awake.now(io);
+    const owned_work_root: ?[]u8 = if (explicit_work_root == null)
+        try std.fmt.allocPrint(gpa, "/tmp/c2zig_ws_work_{d}", .{@as(u64, @intCast(@max(@as(i96, 1), t0.nanoseconds)))})
+    else
+        null;
+    defer if (owned_work_root) |ow| gpa.free(ow);
+    const work_root: []const u8 = explicit_work_root orelse owned_work_root.?;
+
     try std.Io.Dir.cwd().createDirPath(io, out_dir);
     try std.Io.Dir.cwd().createDirPath(io, work_root);
     defer noteBestEffortErr(std.Io.Dir.cwd().deleteTree(io, work_root));
+
+    var wasm_hdr_dir_opt: ?[]u8 = null;
+    defer if (wasm_hdr_dir_opt) |wh| gpa.free(wh);
+    if (std.mem.startsWith(u8, target_triple, "wasm32-freestanding")) {
+        const wh = try std.fmt.allocPrint(gpa, "{s}/wasm_c_headers", .{work_root});
+        wasm_hdr_dir_opt = wh;
+        try @import("passes/freestanding_rt.zig").materializeFreestandingC11Headers(io, wh);
+    }
 
     const cc_bytes = try std.Io.Dir.cwd().readFileAlloc(io, cc_json_path, gpa, .limited(32 << 20));
     defer gpa.free(cc_bytes);
@@ -1756,6 +1799,7 @@ pub fn runProjectCmd(
         var t_args: std.ArrayListUnmanaged([]const u8) = .empty;
         defer t_args.deinit(gpa);
         try t_args.appendSlice(gpa, &.{ "transpile", "--input", u.c_file, "--output", core_out_p, "--work-dir", tu_work_p, "--target", target_triple });
+        if (!keep_wrappers) try t_args.append(gpa, "--natural-zig");
         if (zig_bin.len > 0) try t_args.appendSlice(gpa, &.{ "--zig-bin", zig_bin });
         if (global_cache_dir.len > 0) try t_args.appendSlice(gpa, &.{ "--global-cache-dir", global_cache_dir });
         if (local_cache_dir.len > 0) try t_args.appendSlice(gpa, &.{ "--local-cache-dir", local_cache_dir });
@@ -1766,6 +1810,7 @@ pub fn runProjectCmd(
         }
         for (u.include_dirs) |inc_d| try t_args.appendSlice(gpa, &.{ "-I", inc_d });
         for (u.isystem_dirs) |isys_d| try t_args.appendSlice(gpa, &.{ "-isystem", isys_d });
+        if (wasm_hdr_dir_opt) |wh| try t_args.appendSlice(gpa, &.{ "-isystem", wh });
         for (u.defines) |def_s| try t_args.appendSlice(gpa, &.{ "-D", def_s });
         for (u.undefs) |und_s| try t_args.appendSlice(gpa, &.{ "-U", und_s });
 

@@ -430,7 +430,9 @@ fn passLiftExternLibmAndString(
     shim_opt: ?[]const u8,
     stats: *C39Stats,
 ) ![:0]u8 {
-    if (std.mem.indexOf(u8, src_z, "c2zExtSym(") == null) return try gpa.dupeSentinel(u8, src_z, 0);
+    if (std.mem.indexOf(u8, src_z, "c2zExtSym(") == null and std.mem.indexOf(u8, src_z, "extern fn ") == null) {
+        return try gpa.dupeSentinel(u8, src_z, 0);
+    }
 
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
@@ -445,6 +447,58 @@ fn passLiftExternLibmAndString(
     var edits: std.ArrayListUnmanaged(Edit) = .empty;
     for (tree.rootDecls()) |decl| {
         const tag = tree.nodeTag(decl);
+        if (tag != .fn_decl) {
+            var pbuf: [1]Ast.Node.Index = undefined;
+            if (tree.fullFnProto(&pbuf, decl)) |full| {
+                const ext_tok = full.extern_export_inline_token orelse continue;
+                if (tree.tokenTag(ext_tok) != .keyword_extern) continue;
+                const ntok = full.name_token orelse continue;
+                if (tree.tokenTag(ntok) != .identifier) continue;
+                const ident = tree.tokenSlice(ntok);
+                const is_pub = if (full.visib_token) |vt| tree.tokenTag(vt) == .keyword_pub else false;
+
+                if (countIdentUses(src_z, ident) == 1 and !(try identUsedInOptBytes(a, shim_opt, ident))) {
+                    try edits.append(a, .{
+                        .start = nodeStartByte(&tree, decl),
+                        .end = declEndByteWithNewline(&tree, src_z, decl),
+                        .replacement = "",
+                    });
+                    stats.unused_externs_pruned += 1;
+                    continue;
+                }
+
+                const ret_n = full.ast.return_type.unwrap() orelse continue;
+                const ret_s = std.mem.trim(u8, src_z[nodeStartByte(&tree, ret_n)..nodeEndByte(&tree, ret_n)], " \t\r\n");
+                var plist: std.ArrayListUnmanaged([]const u8) = .empty;
+                var ok_params = true;
+                var pit = full.iterate(&tree);
+                while (pit.next()) |param| {
+                    if (param.anytype_ellipsis3 != null) {
+                        ok_params = false;
+                        break;
+                    }
+                    const tn = param.type_expr orelse {
+                        ok_params = false;
+                        break;
+                    };
+                    try plist.append(a, std.mem.trim(u8, src_z[nodeStartByte(&tree, tn)..nodeEndByte(&tree, tn)], " \t\r\n"));
+                }
+                if (!ok_params) continue;
+
+                if (try buildPureZigExternReplacement(a, is_pub, ident, ident, plist.items, ret_s, has_cast_ptr_and_cptr_const)) |built| {
+                    try edits.append(a, .{
+                        .start = nodeStartByte(&tree, decl),
+                        .end = declEndByteWithNewline(&tree, src_z, decl),
+                        .replacement = built.code,
+                    });
+                    switch (built.kind) {
+                        .libm_or_stdlib => stats.libm_intrinsics_lifted += 1,
+                        .string_h => stats.string_intrinsics_lifted += 1,
+                    }
+                }
+                continue;
+            }
+        }
         if (tag != .simple_var_decl and tag != .local_var_decl) continue;
         const vd = tree.fullVarDecl(decl) orelse continue;
         if (tree.tokenTag(vd.ast.mut_token) != .keyword_const) continue;
@@ -1258,6 +1312,247 @@ pub fn purifyFreestandingAstWithStats(
 
 pub fn purifyFreestandingAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return (try purifyFreestandingAstWithStats(gpa, src_z, null)).code;
+}
+
+/// Materializes minimal, self-contained freestanding C11 standard library headers into `dir_path`
+/// for `wasm32-freestanding` translation units so `#include <stdlib.h>`, `<string.h>`, `<math.h>`,
+/// `<ctype.h>`, `<stdio.h>`, `<assert.h>`, `<errno.h>`, and `<time.h>` parse cleanly under Aro/Clang
+/// without shadowing Clang's builtin `<stdint.h>`, `<stddef.h>`, `<stdbool.h>`, `<stdarg.h>`,
+/// `<limits.h>`, `<float.h>`, or SIMD `<*intrin.h>` headers.
+pub fn materializeFreestandingC11Headers(io: std.Io, dir_path: []const u8) !void {
+    try std.Io.Dir.cwd().createDirPath(io, dir_path);
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{});
+    defer dir.close(io);
+
+    const stdlib_h =
+        \\#ifndef C2Z_FREESTANDING_STDLIB_H
+        \\#define C2Z_FREESTANDING_STDLIB_H
+        \\#include <stddef.h>
+        \\#define EXIT_SUCCESS 0
+        \\#define EXIT_FAILURE 1
+        \\#define RAND_MAX 2147483647
+        \\void *malloc(size_t size);
+        \\void *calloc(size_t nmemb, size_t size);
+        \\void *realloc(void *ptr, size_t size);
+        \\void free(void *ptr);
+        \\void abort(void) __attribute__((noreturn));
+        \\void qsort(void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));
+        \\void *bsearch(const void *key, const void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));
+        \\int abs(int x);
+        \\long labs(long x);
+        \\long long llabs(long long x);
+        \\int atoi(const char *nptr);
+        \\long atol(const char *nptr);
+        \\double atof(const char *nptr);
+        \\long strtol(const char *nptr, char **endptr, int base);
+        \\long long strtoll(const char *nptr, char **endptr, int base);
+        \\unsigned long strtoul(const char *nptr, char **endptr, int base);
+        \\#endif
+        \\
+    ;
+
+    const string_h =
+        \\#ifndef C2Z_FREESTANDING_STRING_H
+        \\#define C2Z_FREESTANDING_STRING_H
+        \\#include <stddef.h>
+        \\void *memcpy(void *dst, const void *src, size_t n);
+        \\void *memmove(void *dst, const void *src, size_t n);
+        \\void *memset(void *s, int c, size_t n);
+        \\int memcmp(const void *s1, const void *s2, size_t n);
+        \\void *memchr(const void *s, int c, size_t n);
+        \\size_t strlen(const char *s);
+        \\int strcmp(const char *s1, const char *s2);
+        \\int strncmp(const char *s1, const char *s2, size_t n);
+        \\char *strcpy(char *dst, const char *src);
+        \\char *strncpy(char *dst, const char *src, size_t n);
+        \\char *strcat(char *dst, const char *src);
+        \\char *strncat(char *dst, const char *src, size_t n);
+        \\char *strchr(const char *s, int c);
+        \\char *strrchr(const char *s, int c);
+        \\char *strstr(const char *haystack, const char *needle);
+        \\#endif
+        \\
+    ;
+
+    const strings_h =
+        \\#ifndef C2Z_FREESTANDING_STRINGS_H
+        \\#define C2Z_FREESTANDING_STRINGS_H
+        \\#include <string.h>
+        \\#endif
+        \\
+    ;
+
+    const math_h =
+        \\#ifndef C2Z_FREESTANDING_MATH_H
+        \\#define C2Z_FREESTANDING_MATH_H
+        \\#define M_E        2.71828182845904523536
+        \\#define M_LOG2E    1.44269504088896340736
+        \\#define M_LOG10E   0.43429448190325182765
+        \\#define M_LN2      0.69314718055994530942
+        \\#define M_LN10     2.30258509299404568402
+        \\#define M_PI       3.14159265358979323846
+        \\#define M_PI_2     1.57079632679489661923
+        \\#define M_PI_4     0.78539816339744830962
+        \\#define M_SQRT2    1.41421356237309504880
+        \\#define HUGE_VAL   (__builtin_huge_val())
+        \\#define HUGE_VALF  (__builtin_huge_valf())
+        \\#define INFINITY   (__builtin_inff())
+        \\#define NAN        (__builtin_nanf(""))
+        \\double fabs(double x);
+        \\float fabsf(float x);
+        \\double sqrt(double x);
+        \\float sqrtf(float x);
+        \\double cbrt(double x);
+        \\float cbrtf(float x);
+        \\double sin(double x);
+        \\float sinf(float x);
+        \\double cos(double x);
+        \\float cosf(float x);
+        \\double tan(double x);
+        \\float tanf(float x);
+        \\double asin(double x);
+        \\float asinf(float x);
+        \\double acos(double x);
+        \\float acosf(float x);
+        \\double atan(double x);
+        \\float atanf(float x);
+        \\double atan2(double y, double x);
+        \\float atan2f(float y, float x);
+        \\double sinh(double x);
+        \\float sinhf(float x);
+        \\double cosh(double x);
+        \\float coshf(float x);
+        \\double tanh(double x);
+        \\float tanhf(float x);
+        \\double exp(double x);
+        \\float expf(float x);
+        \\double exp2(double x);
+        \\float exp2f(float x);
+        \\double expm1(double x);
+        \\float expm1f(float x);
+        \\double log(double x);
+        \\float logf(float x);
+        \\double log2(double x);
+        \\float log2f(float x);
+        \\double log10(double x);
+        \\float log10f(float x);
+        \\double log1p(double x);
+        \\float log1pf(float x);
+        \\double pow(double x, double y);
+        \\float powf(float x, float y);
+        \\double floor(double x);
+        \\float floorf(float x);
+        \\double ceil(double x);
+        \\float ceilf(float x);
+        \\double trunc(double x);
+        \\float truncf(float x);
+        \\double round(double x);
+        \\float roundf(float x);
+        \\long lround(double x);
+        \\long lroundf(float x);
+        \\long long llround(double x);
+        \\long long llroundf(float x);
+        \\double fmod(double x, double y);
+        \\float fmodf(float x, float y);
+        \\double hypot(double x, double y);
+        \\float hypotf(float x, float y);
+        \\double fmin(double x, double y);
+        \\float fminf(float x, float y);
+        \\double fmax(double x, double y);
+        \\float fmaxf(float x, float y);
+        \\double copysign(double x, double y);
+        \\float copysignf(float x, float y);
+        \\double ldexp(double x, int exp);
+        \\float ldexpf(float x, int exp);
+        \\#endif
+        \\
+    ;
+
+    const ctype_h =
+        \\#ifndef C2Z_FREESTANDING_CTYPE_H
+        \\#define C2Z_FREESTANDING_CTYPE_H
+        \\int isdigit(int c);
+        \\int isspace(int c);
+        \\int isalpha(int c);
+        \\int isalnum(int c);
+        \\int isxdigit(int c);
+        \\int isupper(int c);
+        \\int islower(int c);
+        \\int tolower(int c);
+        \\int toupper(int c);
+        \\#endif
+        \\
+    ;
+
+    const stdio_h =
+        \\#ifndef C2Z_FREESTANDING_STDIO_H
+        \\#define C2Z_FREESTANDING_STDIO_H
+        \\#include <stddef.h>
+        \\#include <stdarg.h>
+        \\typedef struct C2zFile FILE;
+        \\#define EOF (-1)
+        \\#define stdin  ((FILE *)0)
+        \\#define stdout ((FILE *)0)
+        \\#define stderr ((FILE *)0)
+        \\#define printf(...) (0)
+        \\#define fprintf(...) (0)
+        \\#define sprintf(...) (0)
+        \\#define snprintf(...) (0)
+        \\#define puts(s) ((void)(s), 0)
+        \\#define fputs(s, f) ((void)(s), (void)(f), 0)
+        \\#define putchar(c) (c)
+        \\#define fflush(f) ((void)(f), 0)
+        \\#endif
+        \\
+    ;
+
+    const assert_h =
+        \\#ifndef C2Z_FREESTANDING_ASSERT_H
+        \\#define C2Z_FREESTANDING_ASSERT_H
+        \\#define assert(expr) ((void)((expr) ? 0 : (__builtin_trap(), 0)))
+        \\#endif
+        \\
+    ;
+
+    const errno_h =
+        \\#ifndef C2Z_FREESTANDING_ERRNO_H
+        \\#define C2Z_FREESTANDING_ERRNO_H
+        \\#define EDOM   33
+        \\#define ERANGE 34
+        \\#define EINVAL 22
+        \\#define ENOMEM 12
+        \\static int c2z_freestanding_errno = 0;
+        \\#define errno (c2z_freestanding_errno)
+        \\#endif
+        \\
+    ;
+
+    const time_h =
+        \\#ifndef C2Z_FREESTANDING_TIME_H
+        \\#define C2Z_FREESTANDING_TIME_H
+        \\#include <stddef.h>
+        \\typedef long time_t;
+        \\typedef long clock_t;
+        \\#define CLOCKS_PER_SEC 1000000L
+        \\clock_t clock(void);
+        \\#endif
+        \\
+    ;
+
+    const files = [_]struct { name: []const u8, body: []const u8 }{
+        .{ .name = "stdlib.h", .body = stdlib_h },
+        .{ .name = "string.h", .body = string_h },
+        .{ .name = "strings.h", .body = strings_h },
+        .{ .name = "math.h", .body = math_h },
+        .{ .name = "ctype.h", .body = ctype_h },
+        .{ .name = "stdio.h", .body = stdio_h },
+        .{ .name = "assert.h", .body = assert_h },
+        .{ .name = "errno.h", .body = errno_h },
+        .{ .name = "time.h", .body = time_h },
+    };
+    for (files) |f| {
+        try dir.writeFile(io, .{ .sub_path = f.name, .data = f.body });
+    }
 }
 
 // ============================================================================

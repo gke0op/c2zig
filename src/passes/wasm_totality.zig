@@ -352,31 +352,37 @@ fn buildLongTailPureZigReplacement(
         return .{ .code = code, .kind = .string_or_ctype_fn };
     }
 
-    // 5. `qsort` (`?*anyopaque, usize, usize, CmpFn -> void`) — Zero-alloc O(N log N) Heapsort (`0` vars, `0` casts!)
+    // 5. `qsort` (`?*anyopaque, usize, usize, CmpFn -> void`) — Zero-alloc O(N log N) Heapsort (`0` vars, `0` callconv(.c)!)
     if (std.mem.eql(u8, c_sym, "qsort") and params.len == 4 and
         std.mem.eql(u8, params[1], "usize") and std.mem.eql(u8, params[2], "usize") and std.mem.eql(u8, ret_s, "void"))
     {
         const code = try std.fmt.allocPrint(
             a,
-            "fn c2zQsortSwap(c2z_a: " ++ RAW_MUT_U8_PTR ++ ", c2z_b: " ++ RAW_MUT_U8_PTR ++ ", c2z_sz: usize) void {{\n" ++
+            "inline fn c2zQsortCmp(c2z_cmp: anytype, c2z_lhs: " ++ RAW_MUT_U8_PTR ++ ", c2z_rhs: " ++ RAW_MUT_U8_PTR ++ ") i32 {{\n" ++
+                "    if (comptime @typeInfo(@TypeOf(c2z_cmp)) == .optional) return c2z_cmp.?(c2z_lhs, c2z_rhs);\n" ++
+                "    return c2z_cmp(c2z_lhs, c2z_rhs);\n" ++
+                "}}\n" ++
+                "fn c2zQsortSwap(c2z_a: " ++ RAW_MUT_U8_PTR ++ ", c2z_b: " ++ RAW_MUT_U8_PTR ++ ", c2z_sz: usize) void {{\n" ++
                 "    for (0..c2z_sz) |c2z_k| {{\n" ++
                 "        const tmp = c2z_a[c2z_k];\n" ++
                 "        c2z_a[c2z_k] = c2z_b[c2z_k];\n" ++
                 "        c2z_b[c2z_k] = tmp;\n" ++
                 "    }}\n" ++
                 "}}\n" ++
-                "fn c2zQsortSift(c2z_bytes: " ++ RAW_MUT_U8_PTR ++ ", c2z_root: usize, c2z_end: usize, c2z_sz: usize, c2z_cmp: {s}) void {{\n" ++
+                "fn c2zQsortSift(c2z_bytes: " ++ RAW_MUT_U8_PTR ++ ", c2z_root: usize, c2z_end: usize, c2z_sz: usize, c2z_cmp: anytype) void {{\n" ++
                 "    const left = c2z_root * 2 + 1;\n" ++
                 "    if (left >= c2z_end) return;\n" ++
                 "    const right = left + 1;\n" ++
-                "    const child = if (right < c2z_end and c2z_cmp.?(c2z_bytes + left * c2z_sz, c2z_bytes + right * c2z_sz) < 0) right else left;\n" ++
-                "    if (c2z_cmp.?(c2z_bytes + c2z_root * c2z_sz, c2z_bytes + child * c2z_sz) < 0) {{\n" ++
+                "    const child = if (right < c2z_end and c2zQsortCmp(c2z_cmp, c2z_bytes + left * c2z_sz, c2z_bytes + right * c2z_sz) < 0) right else left;\n" ++
+                "    if (c2zQsortCmp(c2z_cmp, c2z_bytes + c2z_root * c2z_sz, c2z_bytes + child * c2z_sz) < 0) {{\n" ++
                 "        c2zQsortSwap(c2z_bytes + c2z_root * c2z_sz, c2z_bytes + child * c2z_sz, c2z_sz);\n" ++
                 "        c2zQsortSift(c2z_bytes, child, c2z_end, c2z_sz, c2z_cmp);\n" ++
                 "    }}\n" ++
                 "}}\n" ++
-                "{s}fn {s}(c2z_base: {s}, c2z_nmemb: usize, c2z_size: usize, c2z_compar: {s}) void {{\n" ++
-                "    if (c2z_nmemb < 2 or c2z_size == 0 or c2z_base == null or c2z_compar == null) return;\n" ++
+                "{s}fn {s}(c2z_base: anytype, c2z_nmemb: usize, c2z_size: usize, c2z_compar: anytype) void {{\n" ++
+                "    const baseNull = if (comptime @typeInfo(@TypeOf(c2z_base)) == .optional) (c2z_base == null) else false;\n" ++
+                "    const cmpNull = if (comptime @typeInfo(@TypeOf(c2z_compar)) == .optional) (c2z_compar == null) else false;\n" ++
+                "    if (c2z_nmemb < 2 or c2z_size == 0 or baseNull or cmpNull) return;\n" ++
                 "    const bytes = @import(\"std\").mem.bytesToValue(" ++ RAW_MUT_U8_PTR ++ ", @import(\"std\").mem.asBytes(&c2z_base));\n" ++
                 "    const half = c2z_nmemb / 2;\n" ++
                 "    for (0..half) |c2z_step| {{\n" ++
@@ -388,7 +394,7 @@ fn buildLongTailPureZigReplacement(
                 "        c2zQsortSift(bytes, 0, last, c2z_size, c2z_compar);\n" ++
                 "    }}\n" ++
                 "}}\n",
-            .{ params[3], vis, ident, params[0], params[3] },
+            .{ vis, ident },
         );
         return .{ .code = code, .kind = .stdlib_fn };
     }
@@ -697,7 +703,9 @@ fn passPruneShadowedAndSynthesizeLongTail(
     shim_opt: ?[]const u8,
     stats: *C40Stats,
 ) ![:0]u8 {
-    if (std.mem.indexOf(u8, src_z, "c2zExtSym(") == null) return try gpa.dupeSentinel(u8, src_z, 0);
+    if (std.mem.indexOf(u8, src_z, "c2zExtSym(") == null and std.mem.indexOf(u8, src_z, "extern fn ") == null) {
+        return try gpa.dupeSentinel(u8, src_z, 0);
+    }
 
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
@@ -709,6 +717,53 @@ fn passPruneShadowedAndSynthesizeLongTail(
     var edits: std.ArrayListUnmanaged(Edit) = .empty;
     for (tree.rootDecls()) |decl| {
         const tag = tree.nodeTag(decl);
+        if (tag != .fn_decl) {
+            var pbuf: [1]Ast.Node.Index = undefined;
+            if (tree.fullFnProto(&pbuf, decl)) |full| {
+                const ext_tok = full.extern_export_inline_token orelse continue;
+                if (tree.tokenTag(ext_tok) != .keyword_extern) continue;
+                const ntok = full.name_token orelse continue;
+                if (tree.tokenTag(ntok) != .identifier) continue;
+                const ident = tree.tokenSlice(ntok);
+                const is_pub = if (full.visib_token) |vt| tree.tokenTag(vt) == .keyword_pub else false;
+
+                const ds = nodeStartByte(&tree, decl);
+                const de = declEndByteWithNewline(&tree, src_z, decl);
+
+                if (countNonShadowedValueRefs(src_z, ident, ds, de) == 0 and !(try identUsedInOptBytes(a, shim_opt, ident))) {
+                    try edits.append(a, .{ .start = ds, .end = de, .replacement = "" });
+                    stats.shadowed_externs_pruned += 1;
+                    continue;
+                }
+
+                const ret_n = full.ast.return_type.unwrap() orelse continue;
+                const ret_s = std.mem.trim(u8, src_z[nodeStartByte(&tree, ret_n)..nodeEndByte(&tree, ret_n)], " \t\r\n");
+                var plist: std.ArrayListUnmanaged([]const u8) = .empty;
+                var ok_params = true;
+                var pit = full.iterate(&tree);
+                while (pit.next()) |param| {
+                    if (param.anytype_ellipsis3 != null) {
+                        ok_params = false;
+                        break;
+                    }
+                    const tn = param.type_expr orelse {
+                        ok_params = false;
+                        break;
+                    };
+                    try plist.append(a, std.mem.trim(u8, src_z[nodeStartByte(&tree, tn)..nodeEndByte(&tree, tn)], " \t\r\n"));
+                }
+                if (!ok_params) continue;
+
+                if (try buildLongTailPureZigReplacement(a, is_pub, ident, ident, plist.items, ret_s)) |built| {
+                    try edits.append(a, .{ .start = ds, .end = de, .replacement = built.code });
+                    switch (built.kind) {
+                        .stdlib_fn => stats.stdlib_lifted += 1,
+                        .string_or_ctype_fn => stats.string_ctype_lifted += 1,
+                    }
+                }
+                continue;
+            }
+        }
         if (tag != .simple_var_decl and tag != .local_var_decl) continue;
         const vd = tree.fullVarDecl(decl) orelse continue;
         if (tree.tokenTag(vd.ast.mut_token) != .keyword_const) continue;

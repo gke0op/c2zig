@@ -497,12 +497,40 @@ fn pass9UniversalSlabAlloc(gpa: Allocator, buf: *[]u8) !usize {
     if (!has_malloc or !has_free) return 0;
 
     const slab_zig =
-        \\const c2z_libc_alloc = struct {
-        \\    extern "c" fn malloc(usize) ?*anyopaque;
-        \\    extern "c" fn calloc(usize, usize) ?*anyopaque;
-        \\    extern "c" fn realloc(?*anyopaque, usize) ?*anyopaque;
-        \\    extern "c" fn free(?*anyopaque) void;
-        \\};
+        \\fn c2zSlabFallbackAlloc(n: usize) ?*anyopaque {
+        \\    if (@import("builtin").link_libc) return @import("std").c.malloc(n);
+        \\    const gpa = if (@import("builtin").cpu.arch.isWasm()) @import("std").heap.wasm_allocator else @import("std").heap.page_allocator;
+        \\    const ov = @addWithOverflow(n, 16);
+        \\    if (ov[1] != 0) return null;
+        \\    const total = ov[0];
+        \\    const raw = gpa.rawAlloc(total, .fromByteUnits(16), @returnAddress()) orelse return null;
+        \\    @import("std").mem.writeInt(usize, raw[0..@sizeOf(usize)], total, .little);
+        \\    @import("std").mem.writeInt(usize, raw[@sizeOf(usize)..][0..@sizeOf(usize)], n, .little);
+        \\    return @ptrCast(raw + 16);
+        \\}
+        \\fn c2zSlabFallbackFree(ptr: *anyopaque) void {
+        \\    if (@import("builtin").link_libc) {
+        \\        @import("std").c.free(ptr);
+        \\        return;
+        \\    }
+        \\    const gpa = if (@import("builtin").cpu.arch.isWasm()) @import("std").heap.wasm_allocator else @import("std").heap.page_allocator;
+        \\    const raw: [*]u8 = @as([*]u8, @ptrCast(ptr)) - 16;
+        \\    const total = @import("std").mem.readInt(usize, raw[0..@sizeOf(usize)], .little);
+        \\    gpa.rawFree(raw[0..total], .fromByteUnits(16), @returnAddress());
+        \\}
+        \\fn c2zSlabFallbackRealloc(ptr: *anyopaque, n: usize) ?*anyopaque {
+        \\    if (@import("builtin").link_libc) return @import("std").c.realloc(ptr, n);
+        \\    const raw: [*]u8 = @as([*]u8, @ptrCast(ptr)) - 16;
+        \\    const old_n = @import("std").mem.readInt(usize, raw[@sizeOf(usize)..][0..@sizeOf(usize)], .little);
+        \\    if (n <= old_n) {
+        \\        @import("std").mem.writeInt(usize, raw[@sizeOf(usize)..][0..@sizeOf(usize)], n, .little);
+        \\        return ptr;
+        \\    }
+        \\    const fresh = c2zSlabFallbackAlloc(n) orelse return null;
+        \\    if (old_n > 0) @memcpy(@as([*]u8, @ptrCast(fresh))[0..old_n], @as([*]const u8, @ptrCast(ptr))[0..old_n]);
+        \\    c2zSlabFallbackFree(ptr);
+        \\    return fresh;
+        \\}
         \\var c2z_slab_arena: [16 * 1024 * 1024]u8 align(16) = undefined;
         \\var c2z_slab_bump: usize = 0;
         \\var c2z_slab_free: [10]?[*]u8 = [10]?[*]u8{ null, null, null, null, null, null, null, null, null, null };
@@ -540,7 +568,7 @@ fn pass9UniversalSlabAlloc(gpa: Allocator, buf: *[]u8) !usize {
         \\            return @ptrCast(node + 16);
         \\        }
         \\    }
-        \\    return c2z_libc_alloc.malloc(n);
+        \\    return c2zSlabFallbackAlloc(n);
         \\}
         \\pub fn calloc(nmemb: usize, sz: usize) callconv(.c) ?*anyopaque {
         \\    const ov = @mulWithOverflow(nmemb, sz);
@@ -561,7 +589,7 @@ fn pass9UniversalSlabAlloc(gpa: Allocator, buf: *[]u8) !usize {
         \\        c2z_slab_free[cls] = base;
         \\        return;
         \\    }
-        \\    c2z_libc_alloc.free(ptr);
+        \\    c2zSlabFallbackFree(ptr);
         \\}
         \\pub fn realloc(p_in: ?*anyopaque, n_in: usize) callconv(.c) ?*anyopaque {
         \\    const ptr = p_in orelse return malloc(n_in);
@@ -569,7 +597,7 @@ fn pass9UniversalSlabAlloc(gpa: Allocator, buf: *[]u8) !usize {
         \\        free(ptr);
         \\        return null;
         \\    }
-        \\    if (!c2zInSlab(ptr)) return c2z_libc_alloc.realloc(ptr, n_in);
+        \\    if (!c2zInSlab(ptr)) return c2zSlabFallbackRealloc(ptr, n_in);
         \\    const base: [*]u8 = @as([*]u8, @ptrCast(ptr)) - 16;
         \\    const hdr: *u64 = @ptrCast(@alignCast(base));
         \\    const old_cls: usize = @intCast(hdr.* >> 32);
@@ -972,11 +1000,14 @@ pub fn applyUniversalTranslateCFixes(gpa: Allocator, src_z: [:0]const u8) ![:0]u
             .{ .bad = "@bitCast(@as(__v4si, @bitCast(__a)) > @as(__v4si, @bitCast(__b)))", .good = "@bitCast(@select(u32, @as(@Vector(4, i32), @bitCast(__a)) > @as(@Vector(4, i32), @bitCast(__b)), @as(@Vector(4, u32), @splat(0xffffffff)), @as(@Vector(4, u32), @splat(0))))" },
             .{ .bad = "@as(__v16qu, @bitCast(__a)) + @as(__v16qu, @bitCast(__b))", .good = "@as(__v16qu, @bitCast(__a)) +% @as(__v16qu, @bitCast(__b))" },
             .{ .bad = "@as(__v8hu, @bitCast(__a)) + @as(__v8hu, @bitCast(__b))", .good = "@as(__v8hu, @bitCast(__a)) +% @as(__v8hu, @bitCast(__b))" },
+            .{ .bad = "@as(__v4su, @bitCast(__a)) + @as(__v4su, @bitCast(__b))", .good = "@as(__v4su, @bitCast(__a)) +% @as(__v4su, @bitCast(__b))" },
             .{ .bad = "@as(__v2du, @bitCast(__a)) + @as(__v2du, @bitCast(__b))", .good = "@as(__v2du, @bitCast(__a)) +% @as(__v2du, @bitCast(__b))" },
             .{ .bad = "@as(__v16qu, @bitCast(__a)) - @as(__v16qu, @bitCast(__b))", .good = "@as(__v16qu, @bitCast(__a)) -% @as(__v16qu, @bitCast(__b))" },
             .{ .bad = "@as(__v8hu, @bitCast(__a)) - @as(__v8hu, @bitCast(__b))", .good = "@as(__v8hu, @bitCast(__a)) -% @as(__v8hu, @bitCast(__b))" },
+            .{ .bad = "@as(__v4su, @bitCast(__a)) - @as(__v4su, @bitCast(__b))", .good = "@as(__v4su, @bitCast(__a)) -% @as(__v4su, @bitCast(__b))" },
             .{ .bad = "@as(__v2du, @bitCast(__a)) - @as(__v2du, @bitCast(__b))", .good = "@as(__v2du, @bitCast(__a)) -% @as(__v2du, @bitCast(__b))" },
             .{ .bad = "@as(__v8hu, @bitCast(__a)) * @as(__v8hu, @bitCast(__b))", .good = "@as(__v8hu, @bitCast(__a)) *% @as(__v8hu, @bitCast(__b))" },
+            .{ .bad = "@as(__v4su, @bitCast(__a)) * @as(__v4su, @bitCast(__b))", .good = "@as(__v4su, @bitCast(__a)) *% @as(__v4su, @bitCast(__b))" },
         };
         for (vfixes) |vf| {
             if (std.mem.indexOf(u8, cur, vf.bad) != null) {
@@ -986,6 +1017,13 @@ pub fn applyUniversalTranslateCFixes(gpa: Allocator, src_z: [:0]const u8) ![:0]u
                 hits += 1;
             }
         }
+    }
+
+    // Pass 10j: Universal fixed-point `@Vector` comparison mask lowering (`@bitCast(@as(VecT, a) OP @as(VecT, b))`
+    // -> `@bitCast(c2zVecMask(VecT, @as(VecT, a) OP @as(VecT, b)))`) across all `@Vector` typedefs and `== != <= >= < >`.
+    {
+        const j_hits = try pass10jUniversalVecCmpMasks(gpa, &cur);
+        hits += j_hits;
     }
 
     if (hits == 0) {
@@ -1001,6 +1039,237 @@ pub fn applyUniversalTranslateCFixes(gpa: Allocator, src_z: [:0]const u8) ![:0]u
         return gpa.dupeSentinel(u8, src_z, 0);
     }
     return cand;
+}
+
+const C2Z_VEC_MASK_HELPERS =
+    \\fn C2zVecMaskType(comptime V: type) type {
+    \\    const vi = @typeInfo(V).vector;
+    \\    const ElemI = switch (@bitSizeOf(vi.child)) {
+    \\        8 => i8,
+    \\        16 => i16,
+    \\        32 => i32,
+    \\        64 => i64,
+    \\        else => i32,
+    \\    };
+    \\    return @Vector(vi.len, ElemI);
+    \\}
+    \\inline fn c2zVecMask(comptime V: type, cond: @Vector(@typeInfo(V).vector.len, bool)) C2zVecMaskType(V) {
+    \\    const MaskV = C2zVecMaskType(V);
+    \\    const ElemI = @typeInfo(MaskV).vector.child;
+    \\    return @select(ElemI, cond, @as(MaskV, @splat(-1)), @as(MaskV, @splat(0)));
+    \\}
+    \\
+;
+
+fn findBalancedCloseParen(s: []const u8, open_idx: usize) ?usize {
+    if (open_idx >= s.len or s[open_idx] != '(') return null;
+    var depth: usize = 0;
+    var i = open_idx;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (c == '"') {
+            i += 1;
+            while (i < s.len and s[i] != '"') : (i += 1) {
+                if (s[i] == '\\' and i + 1 < s.len) i += 1;
+            }
+            continue;
+        }
+        if (c == '(') {
+            depth += 1;
+        } else if (c == ')') {
+            depth -= 1;
+            if (depth == 0) return i;
+        }
+    }
+    return null;
+}
+
+fn findTopCommaInSlice(s: []const u8) ?usize {
+    var depth: usize = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (c == '(' or c == '[' or c == '{') depth += 1 else if (c == ')' or c == ']' or c == '}') {
+            if (depth > 0) depth -= 1;
+        } else if (c == ',' and depth == 0) {
+            return i;
+        }
+    }
+    return null;
+}
+
+fn isKnownVectorTypeExpr(ty_raw: []const u8, vec_aliases: *const std.StringHashMapUnmanaged(void)) bool {
+    const t = std.mem.trim(u8, ty_raw, " \t\r\n");
+    if (std.mem.startsWith(u8, t, "@Vector(")) return true;
+    if (vec_aliases.contains(t)) return true;
+    if (std.mem.startsWith(u8, t, "__v") or std.mem.startsWith(u8, t, "__m128") or std.mem.startsWith(u8, t, "__m256") or std.mem.startsWith(u8, t, "__m64")) {
+        for (t) |ch| {
+            if (!(std.ascii.isAlphanumeric(ch) or ch == '_')) return false;
+        }
+        return t.len > 3;
+    }
+    return false;
+}
+
+fn extractLeadingAsVecType(expr_raw: []const u8, vec_aliases: *const std.StringHashMapUnmanaged(void)) ?struct { vec_ty: []const u8, val_expr: []const u8 } {
+    const e = std.mem.trim(u8, expr_raw, " \t\r\n");
+    if (!std.mem.startsWith(u8, e, "@as(")) return null;
+    const close_p = findBalancedCloseParen(e, 3) orelse return null;
+    if (close_p + 1 != e.len) return null;
+    const inner = e[4..close_p];
+    const comma = findTopCommaInSlice(inner) orelse return null;
+    const ty_s = std.mem.trim(u8, inner[0..comma], " \t\r\n");
+    const val_s = std.mem.trim(u8, inner[comma + 1 ..], " \t\r\n");
+    if (!isKnownVectorTypeExpr(ty_s, vec_aliases)) return null;
+    return .{ .vec_ty = ty_s, .val_expr = val_s };
+}
+
+fn pass10jUniversalVecCmpMasks(gpa: Allocator, buf: *[]u8) !usize {
+    var vec_aliases: std.StringHashMapUnmanaged(void) = .empty;
+    defer vec_aliases.deinit(gpa);
+
+    {
+        const s0 = buf.*;
+        var p: usize = 0;
+        while (p < s0.len) {
+            const nl = std.mem.indexOfScalarPos(u8, s0, p, '\n') orelse s0.len;
+            const line = std.mem.trim(u8, s0[p..nl], " \t\r");
+            if (std.mem.indexOf(u8, line, "@Vector(") != null) {
+                const after_pub = if (std.mem.startsWith(u8, line, "pub ")) std.mem.trimStart(u8, line[4..], " \t") else line;
+                if (std.mem.startsWith(u8, after_pub, "const ")) {
+                    const rest = std.mem.trimStart(u8, after_pub[6..], " \t");
+                    if (std.mem.indexOfScalar(u8, rest, '=')) |eq| {
+                        const nm = std.mem.trim(u8, rest[0..eq], " \t");
+                        if (nm.len > 0) try vec_aliases.put(gpa, nm, {});
+                    }
+                }
+            }
+            p = if (nl < s0.len) nl + 1 else s0.len;
+        }
+    }
+
+    var total_rewrites: usize = 0;
+    var round: usize = 0;
+    while (round < 8) : (round += 1) {
+        const s = buf.*;
+        const pfx = "@bitCast(";
+        if (std.mem.indexOf(u8, s, pfx) == null) break;
+
+        var out: std.ArrayListUnmanaged(u8) = .empty;
+        errdefer out.deinit(gpa);
+        var pos: usize = 0;
+        var round_hits: usize = 0;
+
+        while (std.mem.indexOfPos(u8, s, pos, pfx)) |idx| {
+            const open_p = idx + pfx.len - 1;
+            const close_p = findBalancedCloseParen(s, open_p) orelse {
+                try out.appendSlice(gpa, s[pos .. idx + pfx.len]);
+                pos = idx + pfx.len;
+                continue;
+            };
+            const inner = std.mem.trim(u8, s[open_p + 1 .. close_p], " \t\r\n");
+            if (std.mem.startsWith(u8, inner, "c2zVecMask(") or std.mem.startsWith(u8, inner, "@select(")) {
+                try out.appendSlice(gpa, s[pos .. idx + pfx.len]);
+                pos = idx + pfx.len;
+                continue;
+            }
+
+            // Scan top-level comparison operator (`==`, `!=`, `<=`, `>=`, `<`, `>`) inside `@bitCast(...)`
+            var op_pos: ?usize = null;
+            var op_len: usize = 0;
+            var d: usize = 0;
+            var k: usize = 0;
+            while (k < inner.len) : (k += 1) {
+                const c = inner[k];
+                if (c == '(' or c == '[' or c == '{') {
+                    d += 1;
+                } else if (c == ')' or c == ']' or c == '}') {
+                    if (d > 0) d -= 1;
+                } else if (d == 0) {
+                    if (k + 1 < inner.len and ((c == '=' and inner[k + 1] == '=') or
+                        (c == '!' and inner[k + 1] == '=') or
+                        (c == '<' and inner[k + 1] == '=') or
+                        (c == '>' and inner[k + 1] == '=')))
+                    {
+                        op_pos = k;
+                        op_len = 2;
+                        break;
+                    } else if ((c == '<' or c == '>') and
+                        (k == 0 or (inner[k - 1] != c and inner[k - 1] != '-')) and
+                        (k + 1 >= inner.len or (inner[k + 1] != c and inner[k + 1] != '=')))
+                    {
+                        op_pos = k;
+                        op_len = 1;
+                        break;
+                    }
+                }
+            }
+
+            const before_idx = std.mem.trimEnd(u8, s[0..idx], " \t");
+            const is_scalar_movemask = std.mem.endsWith(u8, before_idx, "@as(u2,") or
+                std.mem.endsWith(u8, before_idx, "@as(u4,") or
+                std.mem.endsWith(u8, before_idx, "@as(u8,") or
+                std.mem.endsWith(u8, before_idx, "@as(u16,") or
+                std.mem.endsWith(u8, before_idx, "@as(u32,") or
+                std.mem.endsWith(u8, before_idx, "@as(u64,");
+
+            if (!is_scalar_movemask) {
+                if (op_pos) |op_i| {
+                    const lhs_s = std.mem.trim(u8, inner[0..op_i], " \t\r\n");
+                    const op_s = inner[op_i .. op_i + op_len];
+                    const rhs_s = std.mem.trim(u8, inner[op_i + op_len ..], " \t\r\n");
+                    const lhs_as = extractLeadingAsVecType(lhs_s, &vec_aliases);
+                    const rhs_as = extractLeadingAsVecType(rhs_s, &vec_aliases);
+
+                    if (lhs_as != null and rhs_as != null) {
+                        const vec_ty = lhs_as.?.vec_ty;
+                        const lhs_norm = try std.fmt.allocPrint(gpa, "@as({s}, {s})", .{ vec_ty, lhs_as.?.val_expr });
+                        defer gpa.free(lhs_norm);
+
+                        const rhs_norm = try std.fmt.allocPrint(gpa, "@as({s}, {s})", .{ vec_ty, rhs_as.?.val_expr });
+                        defer gpa.free(rhs_norm);
+
+                        try out.appendSlice(gpa, s[pos..idx]);
+                        try out.appendSlice(gpa, "@bitCast(c2zVecMask(");
+                        try out.appendSlice(gpa, vec_ty);
+                        try out.appendSlice(gpa, ", ");
+                        try out.appendSlice(gpa, lhs_norm);
+                        try out.append(gpa, ' ');
+                        try out.appendSlice(gpa, op_s);
+                        try out.append(gpa, ' ');
+                        try out.appendSlice(gpa, rhs_norm);
+                        try out.appendSlice(gpa, "))");
+                        pos = close_p + 1;
+                        round_hits += 1;
+                        continue;
+                    }
+                }
+            }
+
+            try out.appendSlice(gpa, s[pos .. idx + pfx.len]);
+            pos = idx + pfx.len;
+        }
+
+        if (round_hits == 0) {
+            out.deinit(gpa);
+            break;
+        }
+        try out.appendSlice(gpa, s[pos..]);
+        gpa.free(buf.*);
+        buf.* = try out.toOwnedSlice(gpa);
+        total_rewrites += round_hits;
+    }
+
+    if (total_rewrites > 0 and std.mem.indexOf(u8, buf.*, "fn c2zVecMask(") == null) {
+        const with_hdr = try std.mem.concat(gpa, u8, &.{ C2Z_VEC_MASK_HELPERS, buf.* });
+        gpa.free(buf.*);
+        buf.* = with_hdr;
+    }
+    return total_rewrites;
+}
+
+pub fn applyUniversalVectorMaskFixes(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
+    return applyUniversalTranslateCFixes(gpa, src_z);
 }
 
 pub fn lookupSseVectorInlineReplacement(fn_name: []const u8) ?[]const u8 {
