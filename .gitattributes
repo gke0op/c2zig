@@ -1,2 +1,3 @@
 tests/fixtures/** linguist-vendored
 bench/** linguist-vendored
+docs/** linguist-vendored
