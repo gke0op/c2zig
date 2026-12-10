@@ -143,11 +143,11 @@ test "live differential C vs c2zig --natural-zig bit-exact parity and zero-impor
         try std.testing.expect(std.mem.indexOf(u8, z_src, "C2zCPtrLazy") == null);
         try std.testing.expect(std.mem.indexOf(u8, z_src, "C2zCFn") == null);
 
-        // 3. Compile transpiled Zig to native object (-OReleaseSafe)
+        // 3. Compile transpiled Zig to native object (-OReleaseSafe, -lc for libc-backed fixtures)
         const emit_arg = try std.fmt.allocPrint(gpa, "-femit-bin={s}", .{obj_path});
         defer gpa.free(emit_arg);
         const r_obj = try std.process.run(gpa, io, .{
-            .argv = &.{ zig_exe, "build-obj", "-OReleaseSafe", emit_arg, z_path },
+            .argv = &.{ zig_exe, "build-obj", "-OReleaseSafe", "-lc", emit_arg, z_path },
             .stderr_limit = .limited(2 << 20),
         });
         defer gpa.free(r_obj.stdout);
