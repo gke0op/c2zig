@@ -1,0 +1,10 @@
+.zig-cache/
+zig-out/
+*.o
+*.a
+*.so
+*.dylib
+*.wasm
+*.tar.xz
+*.tar.gz
+.DS_Store
