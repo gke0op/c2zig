@@ -1,6 +1,6 @@
 .{
     .name = .c2zig,
-    .version = "0.1.0",
+    .version = "0.1.1",
     .fingerprint = 0x7c1d0339dc07e47d,
     .minimum_zig_version = "0.17.0",
     .paths = .{

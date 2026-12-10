@@ -223,13 +223,6 @@ pub fn normalizeTranspileArgs(
     errdefer if (owns_work) gpa.free(final_work_dir);
     try fwd.appendSlice(gpa, &.{ "--work-dir", final_work_dir });
 
-    if (std.mem.startsWith(u8, final_target, "wasm32-freestanding")) {
-        const wasm_hdr_dir = try std.fmt.allocPrint(gpa, "{s}/wasm_c_headers", .{final_work_dir});
-        defer gpa.free(wasm_hdr_dir);
-        try p_freestanding_rt.materializeFreestandingC11Headers(io, wasm_hdr_dir);
-        // Duplicate slice into `fwd`? Keep lifetime valid by allocating on `gpa`? To avoid leaks, allocate only when needed or store inside work_dir before cleanup:
-    }
-
     return .{
         .argv = try fwd.toOwnedSlice(gpa),
         .output_path = output_path,
