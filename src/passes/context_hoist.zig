@@ -1,4 +1,4 @@
-//! Cycle 46 Step 1: Context-Struct Hoisting & Sub-150 Gate E Deep Purity Smelter (`c46_context_hoist_sub150.zig`)
+//! Pass Step 1: Context-Struct Hoisting & Sub-150 Gate E Deep Purity Purifier (`p46_context_hoist_sub150.zig`)
 //!
 //! Drives Tier-2 Pure-Zig ABI (`Gate E`) `Audit v0` defects from `240` well below `150`
 //! (`0` regressions across all 18 categories `N01..N18`, `0` function-local `var`s, `0` module-scope
@@ -26,7 +26,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C46_STEP1_REV: u32 = 4601;
+pub const P46_STEP1_REV: u32 = 4601;
 
 pub const C46Stats = struct {
     rodata_ptr_tables_promoted: usize = 0,
@@ -476,9 +476,9 @@ fn emitContextRuntimeGlue(
             "    if (comptime @hasDecl(root_mod, \"c46GetContext_{s}\")) {{\n" ++
             "        return root_mod.c46GetContext_{s}({{}});\n" ++
             "    }}\n" ++
-            "    if (comptime @hasDecl(root_mod, \"c42_companion\")) {{\n" ++
-            "        if (comptime @hasDecl(root_mod.c42_companion, \"c46GetContext_{s}\")) {{\n" ++
-            "            return root_mod.c42_companion.c46GetContext_{s}({{}});\n" ++
+            "    if (comptime @hasDecl(root_mod, \"p42_companion\")) {{\n" ++
+            "        if (comptime @hasDecl(root_mod.p42_companion, \"c46GetContext_{s}\")) {{\n" ++
+            "            return root_mod.p42_companion.c46GetContext_{s}({{}});\n" ++
             "        }}\n" ++
             "    }}\n" ++
             "    @panic(\"Pure-Zig ABI requires explicit *C2zContext (*WithContext) or C-ABI shim root\");\n" ++
@@ -488,9 +488,9 @@ fn emitContextRuntimeGlue(
             "    if (comptime @hasDecl(root_mod, \"c46SwapContext_{s}\")) {{\n" ++
             "        return root_mod.c46SwapContext_{s}(c2z_ctx);\n" ++
             "    }}\n" ++
-            "    if (comptime @hasDecl(root_mod, \"c42_companion\")) {{\n" ++
-            "        if (comptime @hasDecl(root_mod.c42_companion, \"c46SwapContext_{s}\")) {{\n" ++
-            "            return root_mod.c42_companion.c46SwapContext_{s}(c2z_ctx);\n" ++
+            "    if (comptime @hasDecl(root_mod, \"p42_companion\")) {{\n" ++
+            "        if (comptime @hasDecl(root_mod.p42_companion, \"c46SwapContext_{s}\")) {{\n" ++
+            "            return root_mod.p42_companion.c46SwapContext_{s}(c2z_ctx);\n" ++
             "        }}\n" ++
             "    }}\n" ++
             "    return null;\n" ++
@@ -501,9 +501,9 @@ fn emitContextRuntimeGlue(
             "        _ = root_mod.c46SwapContext_{s}(c2z_prev);\n" ++
             "        return;\n" ++
             "    }}\n" ++
-            "    if (comptime @hasDecl(root_mod, \"c42_companion\")) {{\n" ++
-            "        if (comptime @hasDecl(root_mod.c42_companion, \"c46SwapContext_{s}\")) {{\n" ++
-            "            _ = root_mod.c42_companion.c46SwapContext_{s}(c2z_prev);\n" ++
+            "    if (comptime @hasDecl(root_mod, \"p42_companion\")) {{\n" ++
+            "        if (comptime @hasDecl(root_mod.p42_companion, \"c46SwapContext_{s}\")) {{\n" ++
+            "            _ = root_mod.p42_companion.c46SwapContext_{s}(c2z_prev);\n" ++
             "            return;\n" ++
             "        }}\n" ++
             "    }}\n" ++
@@ -679,7 +679,7 @@ pub fn upgradeShimForContext(
     globals: []const HoistedGlobal,
     stats: *C46Stats,
 ) ![]u8 {
-    if (std.mem.indexOf(u8, shim_src, "c46_c_abi_ctx") != null) {
+    if (std.mem.indexOf(u8, shim_src, "p46_c_abi_ctx") != null) {
         return try gpa.dupe(u8, shim_src);
     }
 
@@ -691,9 +691,9 @@ pub fn upgradeShimForContext(
         defer gpa.free(discard_pat);
         if (std.mem.indexOf(u8, cur, discard_pat) != null) {
             const repl = if (g.is_export)
-                try std.fmt.allocPrint(gpa, "@export(&c46_c_abi_ctx.{s}, .{{ .name = \"{s}\" }});", .{ g.name, g.name })
+                try std.fmt.allocPrint(gpa, "@export(&p46_c_abi_ctx.{s}, .{{ .name = \"{s}\" }});", .{ g.name, g.name })
             else
-                try std.fmt.allocPrint(gpa, "_ = &c46_c_abi_ctx.{s};", .{g.name});
+                try std.fmt.allocPrint(gpa, "_ = &p46_c_abi_ctx.{s};", .{g.name});
             defer gpa.free(repl);
             const next_s = try std.mem.replaceOwned(u8, gpa, cur, discard_pat, repl);
             gpa.free(cur);
@@ -702,7 +702,7 @@ pub fn upgradeShimForContext(
         const exp_pat = try std.fmt.allocPrint(gpa, "&__core.{s}", .{g.name});
         defer gpa.free(exp_pat);
         if (std.mem.indexOf(u8, cur, exp_pat) != null) {
-            const exp_repl = try std.fmt.allocPrint(gpa, "&c46_c_abi_ctx.{s}", .{g.name});
+            const exp_repl = try std.fmt.allocPrint(gpa, "&p46_c_abi_ctx.{s}", .{g.name});
             defer gpa.free(exp_repl);
             const next_s = try std.mem.replaceOwned(u8, gpa, cur, exp_pat, exp_repl);
             gpa.free(cur);
@@ -717,7 +717,7 @@ pub fn upgradeShimForContext(
         const needle = try std.fmt.allocPrint(gpa, ".name = \"{s}\"", .{g.name});
         defer gpa.free(needle);
         if (std.mem.indexOf(u8, cur, needle) == null) {
-            const line = try std.fmt.allocPrint(gpa, "    @export(&c46_c_abi_ctx.{s}, .{{ .name = \"{s}\" }});\n", .{ g.name, g.name });
+            const line = try std.fmt.allocPrint(gpa, "    @export(&p46_c_abi_ctx.{s}, .{{ .name = \"{s}\" }});\n", .{ g.name, g.name });
             defer gpa.free(line);
             try extra_exports.appendSlice(gpa, line);
         }
@@ -731,15 +731,15 @@ pub fn upgradeShimForContext(
 
     const footer = try std.fmt.allocPrint(
         gpa,
-        "\n// Cycle 46: Hoisted C-ABI Module & Scratch Context Instance\n" ++
-            "pub var c46_c_abi_ctx: __core.C2zContext = .{{}};\n" ++
-            "pub var c46_active_ctx: ?*__core.C2zContext = null;\n" ++
+        "\n// Pass: Hoisted C-ABI Module & Scratch Context Instance\n" ++
+            "pub var p46_c_abi_ctx: __core.C2zContext = .{{}};\n" ++
+            "pub var p46_active_ctx: ?*__core.C2zContext = null;\n" ++
             "pub inline fn c46GetContext_{s}(comptime _: void) *__core.C2zContext {{\n" ++
-            "    return c46_active_ctx orelse &c46_c_abi_ctx;\n" ++
+            "    return p46_active_ctx orelse &p46_c_abi_ctx;\n" ++
             "}}\n" ++
             "pub inline fn c46SwapContext_{s}(next_ctx: ?*__core.C2zContext) ?*__core.C2zContext {{\n" ++
-            "    const prev = c46_active_ctx;\n" ++
-            "    c46_active_ctx = next_ctx;\n" ++
+            "    const prev = p46_active_ctx;\n" ++
+            "    p46_active_ctx = next_ctx;\n" ++
             "    return prev;\n" ++
             "}}\n" ++
             "{s}",
@@ -1443,7 +1443,7 @@ pub fn purifyNonContextSub150Ast(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
 // Unit Tests
 // ============================================================================
 
-test "Cycle 46 Step 1: Context-Struct Hoisting & Isolated Multi-Instance Execution" {
+test "Pass Step 1: Context-Struct Hoisting & Isolated Multi-Instance Execution" {
     const gpa = std.testing.allocator;
 
     const sample =

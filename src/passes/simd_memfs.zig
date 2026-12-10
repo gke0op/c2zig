@@ -1,4 +1,4 @@
-//! Cycle 43: `@Vector(4, i32)` Gouraud/Flat Scanline SIMD128 Vectorizer & Virtual WASI/`memfs` Totality (`c43_gouraud_simd_memfs.zig`)
+//! Pass: `@Vector(4, i32)` Gouraud/Flat Scanline SIMD128 Vectorizer & Virtual WASI/`memfs` Totality (`p43_gouraud_simd_memfs.zig`)
 //!
 //! Engine A (Rasterizer SIMD128 Vectorizer):
 //!   1. `tinygl_ztriangle`: Rewrites all 16 Flat & Gouraud 4-pixel `while (c2z_ws.f0_n >= 3)` inner
@@ -22,7 +22,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C43_REV: u32 = 43;
+pub const P43_REV: u32 = 43;
 
 pub const MEMFS_TARGET_UNITS = [_][]const u8{
     "fast_obj",
@@ -101,7 +101,7 @@ fn ensureC2zBitCastHelper(gpa: Allocator, buf: *[]u8) !void {
 // ============================================================================
 
 const ZTRIANGLE_SIMD_HELPERS =
-    "\n// Cycle 43: `@Vector(4, i32)` / `@Vector(4, u32)` SIMD128 Scanline Vector Kernels\n" ++
+    "\n// Pass: `@Vector(4, i32)` / `@Vector(4, u32)` SIMD128 Scanline Vector Kernels\n" ++
     "inline fn c43LaneZ4(z0: GLuint, dzdx: GLint) @Vector(4, u32) {\n" ++
     "    const idx: @Vector(4, u32) = .{ 0, 1, 2, 3 };\n" ++
     "    const stepU: @Vector(4, u32) = @splat(c2zTruncInt(GLuint, dzdx));\n" ++
@@ -470,7 +470,7 @@ fn vectorizeTinyglImageUtil(gpa: Allocator, buf: *[]u8, stats: *C43Stats) !void 
 // ============================================================================
 
 const PLUTOVG_SIMD_HELPERS =
-    "\n// Cycle 43: `@Vector(4, u32)` SIMD128 Premultiplied Alpha Composition Helpers\n" ++
+    "\n// Pass: `@Vector(4, u32)` SIMD128 Premultiplied Alpha Composition Helpers\n" ++
     "inline fn c43ByteMul4(vx: @Vector(4, u32), va: @Vector(4, u32)) @Vector(4, u32) {\n" ++
     "    const mRb: @Vector(4, u32) = @splat(16711935);\n" ++
     "    const mAg: @Vector(4, u32) = @splat(4278255360);\n" ++
@@ -1518,21 +1518,21 @@ pub fn purifyGouraudSimdAndMemfsAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8
 }
 
 // ============================================================================
-// Engine B.2: Companion Runtime Emitter for `vault_zig_c_shims/<uid>_c_abi.zig`
+// Engine B.2: Companion Runtime Emitter for `c_abi_shims/<uid>_c_abi.zig`
 // ============================================================================
 
 const SHARED_MEMFS_SHIM_RUNTIME =
-    "\n// Cycle 43: Virtual WASI / In-Memory `memfs` (`FILE*`) Freestanding Runtime\n" ++
-    "const C43_MEMFS_MAX_FILES: usize = 8;\n" ++
-    "const C43_MEMFS_MAX_FDS: usize = 8;\n" ++
-    "const C43_MEMFS_POOL_CAP: usize = 256 * 1024;\n" ++
+    "\n// Pass: Virtual WASI / In-Memory `memfs` (`FILE*`) Freestanding Runtime\n" ++
+    "const P43_MEMFS_MAX_FILES: usize = 8;\n" ++
+    "const P43_MEMFS_MAX_FDS: usize = 8;\n" ++
+    "const P43_MEMFS_POOL_CAP: usize = 256 * 1024;\n" ++
     "const C43MemFile = struct { used: bool = false, name: [64]u8 = @splat(0), name_len: usize = 0, off: usize = 0, len: usize = 0, cap: usize = 0 };\n" ++
     "const C43MemFd = struct { open: bool = false, file_idx: usize = 0, pos: usize = 0, writable: bool = false };\n" ++
-    "var c43_memfs_pool: [C43_MEMFS_MAX_FILES * 32768]u8 align(16) = undefined;\n" ++
-    "var c43_memfs_files: [C43_MEMFS_MAX_FILES]C43MemFile = @splat(C43MemFile{});\n" ++
-    "var c43_memfs_fds: [C43_MEMFS_MAX_FDS]C43MemFd = @splat(C43MemFd{});\n" ++
+    "var p43_memfs_pool: [P43_MEMFS_MAX_FILES * 32768]u8 align(16) = undefined;\n" ++
+    "var p43_memfs_files: [P43_MEMFS_MAX_FILES]C43MemFile = @splat(C43MemFile{});\n" ++
+    "var p43_memfs_fds: [P43_MEMFS_MAX_FDS]C43MemFd = @splat(C43MemFd{});\n" ++
     "fn c43FindFile(path_s: []const u8) ?usize {\n" ++
-    "    for (&c43_memfs_files, 0..) |*f, i| {\n" ++
+    "    for (&p43_memfs_files, 0..) |*f, i| {\n" ++
     "        if (f.used and f.name_len == path_s.len and @import(\"std\").mem.eql(u8, f.name[0..f.name_len], path_s)) return i;\n" ++
     "    }\n" ++
     "    return null;\n" ++
@@ -1540,7 +1540,7 @@ const SHARED_MEMFS_SHIM_RUNTIME =
     "fn c43EnsureFileSlot(path_s: []const u8) ?usize {\n" ++
     "    if (c43FindFile(path_s)) |idx| return idx;\n" ++
     "    if (path_s.len == 0 or path_s.len > 63) return null;\n" ++
-    "    for (&c43_memfs_files, 0..) |*f, i| {\n" ++
+    "    for (&p43_memfs_files, 0..) |*f, i| {\n" ++
     "        if (!f.used) {\n" ++
     "            f.* = .{ .used = true, .off = i * 32768, .len = 0, .cap = 32768, .name_len = path_s.len };\n" ++
     "            @memcpy(f.name[0..path_s.len], path_s);\n" ++
@@ -1552,12 +1552,12 @@ const SHARED_MEMFS_SHIM_RUNTIME =
     "fn c43ResolveFd(fp: ?*__core.FILE) ?*C43MemFd {\n" ++
     "    const p = fp orelse return null;\n" ++
     "    const addr = @intFromPtr(p);\n" ++
-    "    const base = @intFromPtr(&c43_memfs_fds[0]);\n" ++
-    "    const end = base + @sizeOf(@TypeOf(c43_memfs_fds));\n" ++
+    "    const base = @intFromPtr(&p43_memfs_fds[0]);\n" ++
+    "    const end = base + @sizeOf(@TypeOf(p43_memfs_fds));\n" ++
     "    if (addr < base or addr >= end) return null;\n" ++
     "    const idx = (addr - base) / @sizeOf(C43MemFd);\n" ++
-    "    if (!c43_memfs_fds[idx].open) return null;\n" ++
-    "    return &c43_memfs_fds[idx];\n" ++
+    "    if (!p43_memfs_fds[idx].open) return null;\n" ++
+    "    return &p43_memfs_fds[idx];\n" ++
     "}\n" ++
     "pub fn c43MemfsFopen(path: [*c]const u8, mode: [*c]const u8) ?*__core.FILE {\n" ++
     "    if (path == null or mode == null) return null;\n" ++
@@ -1565,8 +1565,8 @@ const SHARED_MEMFS_SHIM_RUNTIME =
     "    const ms = @import(\"std\").mem.span(mode);\n" ++
     "    const writable = @import(\"std\").mem.indexOfAny(u8, ms, \"wa+\") != null;\n" ++
     "    const fidx = if (writable) (c43EnsureFileSlot(ps) orelse return null) else (c43FindFile(ps) orelse return null);\n" ++
-    "    if (@import(\"std\").mem.indexOfScalar(u8, ms, 'w') != null) c43_memfs_files[fidx].len = 0;\n" ++
-    "    for (&c43_memfs_fds) |*fd| {\n" ++
+    "    if (@import(\"std\").mem.indexOfScalar(u8, ms, 'w') != null) p43_memfs_files[fidx].len = 0;\n" ++
+    "    for (&p43_memfs_fds) |*fd| {\n" ++
     "        if (!fd.open) {\n" ++
     "            fd.* = .{ .open = true, .file_idx = fidx, .pos = 0, .writable = writable };\n" ++
     "            return @ptrCast(fd);\n" ++
@@ -1581,7 +1581,7 @@ const SHARED_MEMFS_SHIM_RUNTIME =
     "}\n" ++
     "pub fn c43MemfsFseek(fp: ?*__core.FILE, off: isize, whence: i32) i32 {\n" ++
     "    const fd = c43ResolveFd(fp) orelse return -1;\n" ++
-    "    const f = &c43_memfs_files[fd.file_idx];\n" ++
+    "    const f = &p43_memfs_files[fd.file_idx];\n" ++
     "    const base_pos: i64 = switch (whence) {\n" ++
     "        0 => 0,\n" ++
     "        1 => @intCast(fd.pos),\n" ++
@@ -1600,14 +1600,14 @@ const SHARED_MEMFS_SHIM_RUNTIME =
     "pub fn c43MemfsFread(dst: ?*anyopaque, sz: usize, cnt: usize, fp: ?*__core.FILE) usize {\n" ++
     "    const fd = c43ResolveFd(fp) orelse return 0;\n" ++
     "    if (dst == null or sz == 0 or cnt == 0) return 0;\n" ++
-    "    const f = &c43_memfs_files[fd.file_idx];\n" ++
+    "    const f = &p43_memfs_files[fd.file_idx];\n" ++
     "    if (fd.pos >= f.len) return 0;\n" ++
     "    const avail_items = (f.len - fd.pos) / sz;\n" ++
     "    const n_items = @min(cnt, avail_items);\n" ++
     "    const n_bytes = n_items * sz;\n" ++
     "    if (n_bytes > 0) {\n" ++
     "        const out_p: [*]u8 = @ptrCast(dst.?);\n" ++
-    "        @memcpy(out_p[0..n_bytes], c43_memfs_pool[f.off + fd.pos ..][0..n_bytes]);\n" ++
+    "        @memcpy(out_p[0..n_bytes], p43_memfs_pool[f.off + fd.pos ..][0..n_bytes]);\n" ++
     "        fd.pos += n_bytes;\n" ++
     "    }\n" ++
     "    return n_items;\n" ++
@@ -1615,47 +1615,47 @@ const SHARED_MEMFS_SHIM_RUNTIME =
     "fn c43MemfsAppendSlice(fp: ?*__core.FILE, bytes: []const u8) void {\n" ++
     "    const fd = c43ResolveFd(fp) orelse return;\n" ++
     "    if (!fd.writable or bytes.len == 0) return;\n" ++
-    "    const f = &c43_memfs_files[fd.file_idx];\n" ++
+    "    const f = &p43_memfs_files[fd.file_idx];\n" ++
     "    if (fd.pos >= f.cap) return;\n" ++
     "    const n = @min(bytes.len, f.cap - fd.pos);\n" ++
-    "    @memcpy(c43_memfs_pool[f.off + fd.pos ..][0..n], bytes[0..n]);\n" ++
+    "    @memcpy(p43_memfs_pool[f.off + fd.pos ..][0..n], bytes[0..n]);\n" ++
     "    fd.pos += n;\n" ++
     "    if (fd.pos > f.len) f.len = fd.pos;\n" ++
     "}\n" ++
-    "pub export fn c43_memfs_reset() callconv(.c) void {\n" ++
-    "    c43_memfs_files = @splat(C43MemFile{});\n" ++
-    "    c43_memfs_fds = @splat(C43MemFd{});\n" ++
+    "pub export fn p43_memfs_reset() callconv(.c) void {\n" ++
+    "    p43_memfs_files = @splat(C43MemFile{});\n" ++
+    "    p43_memfs_fds = @splat(C43MemFd{});\n" ++
     "}\n" ++
-    "pub export fn c43_memfs_alloc_buf(len: usize) callconv(.c) ?[*]u8 {\n" ++
+    "pub export fn p43_memfs_alloc_buf(len: usize) callconv(.c) ?[*]u8 {\n" ++
     "    if (len == 0 or len > 32768) return null;\n" ++
-    "    return c43_memfs_pool[C43_MEMFS_POOL_CAP - 32768 ..].ptr;\n" ++
+    "    return p43_memfs_pool[P43_MEMFS_POOL_CAP - 32768 ..].ptr;\n" ++
     "}\n" ++
-    "pub export fn c43_memfs_mount(path: [*c]const u8, data: ?[*]const u8, len: usize) callconv(.c) i32 {\n" ++
+    "pub export fn p43_memfs_mount(path: [*c]const u8, data: ?[*]const u8, len: usize) callconv(.c) i32 {\n" ++
     "    if (path == null or len > 32768) return -1;\n" ++
     "    const ps = @import(\"std\").mem.span(path);\n" ++
     "    const idx = c43EnsureFileSlot(ps) orelse return -2;\n" ++
-    "    const f = &c43_memfs_files[idx];\n" ++
+    "    const f = &p43_memfs_files[idx];\n" ++
     "    if (len > 0) {\n" ++
     "        const src = data orelse return -3;\n" ++
-    "        const dst_sl = c43_memfs_pool[f.off..][0..len];\n" ++
+    "        const dst_sl = p43_memfs_pool[f.off..][0..len];\n" ++
     "        if (@intFromPtr(src) != @intFromPtr(dst_sl.ptr)) @import(\"std\").mem.copyForwards(u8, dst_sl, src[0..len]);\n" ++
     "    }\n" ++
     "    f.len = len;\n" ++
     "    return @intCast(idx);\n" ++
     "}\n" ++
-    "pub export fn c43_memfs_size(path: [*c]const u8) callconv(.c) isize {\n" ++
+    "pub export fn p43_memfs_size(path: [*c]const u8) callconv(.c) isize {\n" ++
     "    if (path == null) return -1;\n" ++
     "    const idx = c43FindFile(@import(\"std\").mem.span(path)) orelse return -1;\n" ++
-    "    return @intCast(c43_memfs_files[idx].len);\n" ++
+    "    return @intCast(p43_memfs_files[idx].len);\n" ++
     "}\n" ++
-    "pub export fn c43_memfs_read_ptr(path: [*c]const u8) callconv(.c) ?[*]const u8 {\n" ++
+    "pub export fn p43_memfs_read_ptr(path: [*c]const u8) callconv(.c) ?[*]const u8 {\n" ++
     "    if (path == null) return null;\n" ++
     "    const idx = c43FindFile(@import(\"std\").mem.span(path)) orelse return null;\n" ++
-    "    return c43_memfs_pool[c43_memfs_files[idx].off..].ptr;\n" ++
+    "    return p43_memfs_pool[p43_memfs_files[idx].off..].ptr;\n" ++
     "}\n";
 
 pub fn upgradeShimCompanionForMemfs(gpa: Allocator, unit_id: []const u8, shim_raw_in: []const u8) !?[]u8 {
-    const marker = "\n// Cycle 43:";
+    const marker = "\n// Pass:";
     const shim_raw = if (std.mem.indexOf(u8, shim_raw_in, marker)) |pos| shim_raw_in[0..pos] else shim_raw_in;
 
     var candidate: ?[]u8 = null;
@@ -1663,22 +1663,22 @@ pub fn upgradeShimCompanionForMemfs(gpa: Allocator, unit_id: []const u8, shim_ra
         candidate = try std.fmt.allocPrint(gpa, "{s}{s}", .{ shim_raw, SHARED_MEMFS_SHIM_RUNTIME });
     } else if (std.mem.eql(u8, unit_id, "par_shapes")) {
         const extra =
-            "var c43_par_rng: u32 = 1;\n" ++
-            "var c43_strtok_cur: [*c]u8 = null;\n" ++
-            "pub export fn c43_srand(seed: u32) callconv(.c) void { c43_par_rng = if (seed == 0) 1 else seed; }\n" ++
+            "var p43_par_rng: u32 = 1;\n" ++
+            "var p43_strtok_cur: [*c]u8 = null;\n" ++
+            "pub export fn p43_srand(seed: u32) callconv(.c) void { p43_par_rng = if (seed == 0) 1 else seed; }\n" ++
             "pub fn c43ParRand() i32 {\n" ++
-            "    c43_par_rng = c43_par_rng *% 1103515245 +% 12345;\n" ++
-            "    return @intCast((c43_par_rng >> 16) & 32767);\n" ++
+            "    p43_par_rng = p43_par_rng *% 1103515245 +% 12345;\n" ++
+            "    return @intCast((p43_par_rng >> 16) & 32767);\n" ++
             "}\n" ++
             "pub fn c43ParStrtok(str_in: [*c]u8, delim: [*c]const u8) [*c]u8 {\n" ++
-            "    var cur: [*c]u8 = if (str_in != null) str_in else c43_strtok_cur;\n" ++
+            "    var cur: [*c]u8 = if (str_in != null) str_in else p43_strtok_cur;\n" ++
             "    if (cur == null or delim == null) return null;\n" ++
             "    const ds = @import(\"std\").mem.span(delim);\n" ++
             "    while (cur[0] != 0 and @import(\"std\").mem.indexOfScalar(u8, ds, cur[0]) != null) cur += 1;\n" ++
-            "    if (cur[0] == 0) { c43_strtok_cur = null; return null; }\n" ++
+            "    if (cur[0] == 0) { p43_strtok_cur = null; return null; }\n" ++
             "    const tok = cur;\n" ++
             "    while (cur[0] != 0 and @import(\"std\").mem.indexOfScalar(u8, ds, cur[0]) == null) cur += 1;\n" ++
-            "    if (cur[0] != 0) { cur[0] = 0; c43_strtok_cur = cur + 1; } else { c43_strtok_cur = null; }\n" ++
+            "    if (cur[0] != 0) { cur[0] = 0; p43_strtok_cur = cur + 1; } else { p43_strtok_cur = null; }\n" ++
             "    return tok;\n" ++
             "}\n" ++
             "pub fn c43ObjWriteFace(fp: ?*__core.FILE, mode: u8, a: i32, b: i32, c: i32) void {\n" ++
@@ -1705,33 +1705,33 @@ pub fn upgradeShimCompanionForMemfs(gpa: Allocator, unit_id: []const u8, shim_ra
         candidate = try std.fmt.allocPrint(gpa, "{s}{s}{s}", .{ shim_raw, SHARED_MEMFS_SHIM_RUNTIME, extra });
     } else if (std.mem.eql(u8, unit_id, "sokol_time")) {
         const st_extra =
-            "\n// Cycle 43: Virtual WASI Monotonic Clock Companion\n" ++
-            "var c43_virt_clock_ns: u64 = 1_000_000_000;\n" ++
-            "pub export fn c43_clock_reset() callconv(.c) void { c43_virt_clock_ns = 1_000_000_000; }\n" ++
-            "pub export fn c43_clock_advance_ns(delta_ns: u64) callconv(.c) void { c43_virt_clock_ns +%= delta_ns; }\n" ++
+            "\n// Pass: Virtual WASI Monotonic Clock Companion\n" ++
+            "var p43_virt_clock_ns: u64 = 1_000_000_000;\n" ++
+            "pub export fn p43_clock_reset() callconv(.c) void { p43_virt_clock_ns = 1_000_000_000; }\n" ++
+            "pub export fn p43_clock_advance_ns(delta_ns: u64) callconv(.c) void { p43_virt_clock_ns +%= delta_ns; }\n" ++
             "pub fn c43ClockGettime(_: __core.clockid_t, tp: __core.C2zCPtr(__core.struct_timespec)) i32 {\n" ++
             "    if (tp != null) {\n" ++
-            "        tp[0].tv_sec = @intCast(c43_virt_clock_ns / 1_000_000_000);\n" ++
-            "        tp[0].tv_nsec = @intCast(c43_virt_clock_ns % 1_000_000_000);\n" ++
+            "        tp[0].tv_sec = @intCast(p43_virt_clock_ns / 1_000_000_000);\n" ++
+            "        tp[0].tv_nsec = @intCast(p43_virt_clock_ns % 1_000_000_000);\n" ++
             "    }\n" ++
             "    return 0;\n" ++
             "}\n";
         candidate = try std.fmt.allocPrint(gpa, "{s}{s}", .{ shim_raw, st_extra });
     } else if (std.mem.eql(u8, unit_id, "doom_m_fixed")) {
         const dm_extra =
-            "\n// Cycle 43: Freestanding Doom `I_Error` Trap Counter\n" ++
-            "var c43_doom_err_cnt: i32 = 0;\n" ++
-            "pub export fn c43_doom_error_count() callconv(.c) i32 { return c43_doom_err_cnt; }\n" ++
-            "pub fn c43DoomError(_: __core.C2zCPtr(u8)) void { c43_doom_err_cnt += 1; }\n";
+            "\n// Pass: Freestanding Doom `I_Error` Trap Counter\n" ++
+            "var p43_doom_err_cnt: i32 = 0;\n" ++
+            "pub export fn p43_doom_error_count() callconv(.c) i32 { return p43_doom_err_cnt; }\n" ++
+            "pub fn c43DoomError(_: __core.C2zCPtr(u8)) void { p43_doom_err_cnt += 1; }\n";
         candidate = try std.fmt.allocPrint(gpa, "{s}{s}", .{ shim_raw, dm_extra });
     } else if (std.mem.eql(u8, unit_id, "quake_d_edge")) {
         const qk_extra =
-            "\n// Cycle 43: Freestanding Quake Software-Span Companion Runtime & Suite\n" ++
-            "var c43_qk_fb: [64 * 64]__core.pixel_t = @splat(0);\n" ++
-            "var c43_qk_zspans: i32 = 0;\n" ++
-            "var c43_qk_skyspans: i32 = 0;\n" ++
-            "var c43_qk_turbspans: i32 = 0;\n" ++
-            "var c43_qk_cache: __core.struct_surfcache_s = .{ .width = 16, .height = 16, .size = 256, .mipscale = 1.0, .data = .{ 7, 11, 13, 17 } };\n" ++
+            "\n// Pass: Freestanding Quake Software-Span Companion Runtime & Suite\n" ++
+            "var p43_qk_fb: [64 * 64]__core.pixel_t = @splat(0);\n" ++
+            "var p43_qk_zspans: i32 = 0;\n" ++
+            "var p43_qk_skyspans: i32 = 0;\n" ++
+            "var p43_qk_turbspans: i32 = 0;\n" ++
+            "var p43_qk_cache: __core.struct_surfcache_s = .{ .width = 16, .height = 16, .size = 256, .mipscale = 1.0, .data = .{ 7, 11, 13, 17 } };\n" ++
             "pub fn c43QuakeTransformVector(in_v: __core.C2zCPtr(__core.vec_t), out_v: __core.C2zCPtr(__core.vec_t)) void {\n" ++
             "    if (in_v == null or out_v == null) return;\n" ++
             "    const vr = &__c2z_wasm_ext_vars.slot_26;\n" ++
@@ -1747,26 +1747,26 @@ pub fn upgradeShimCompanionForMemfs(gpa: Allocator, unit_id: []const u8, shim_ra
             "    while (cur != null) : (cur = cur[0].pnext) { n += cur[0].count; }\n" ++
             "    return n;\n" ++
             "}\n" ++
-            "pub fn c43QuakeDrawZSpans(sp: __core.C2zCPtr(__core.espan_t)) void { c43_qk_zspans += c43CountSpans(sp); }\n" ++
+            "pub fn c43QuakeDrawZSpans(sp: __core.C2zCPtr(__core.espan_t)) void { p43_qk_zspans += c43CountSpans(sp); }\n" ++
             "pub fn c43QuakeMakeSky() void { __c2z_wasm_ext_vars.slot_34 = 1; }\n" ++
-            "pub fn c43QuakeDrawSkyScans8(sp: __core.C2zCPtr(__core.espan_t)) void { c43_qk_skyspans += c43CountSpans(sp); }\n" ++
-            "pub fn c43QuakeTurbulent8(sp: __core.C2zCPtr(__core.espan_t)) void { c43_qk_turbspans += c43CountSpans(sp); }\n" ++
-            "pub fn c43QuakeCacheSurface(_: __core.C2zCPtr(__core.msurface_t), _: i32) __core.C2zCPtr(__core.struct_surfcache_s) { return &c43_qk_cache; }\n" ++
+            "pub fn c43QuakeDrawSkyScans8(sp: __core.C2zCPtr(__core.espan_t)) void { p43_qk_skyspans += c43CountSpans(sp); }\n" ++
+            "pub fn c43QuakeTurbulent8(sp: __core.C2zCPtr(__core.espan_t)) void { p43_qk_turbspans += c43CountSpans(sp); }\n" ++
+            "pub fn c43QuakeCacheSurface(_: __core.C2zCPtr(__core.msurface_t), _: i32) __core.C2zCPtr(__core.struct_surfcache_s) { return &p43_qk_cache; }\n" ++
             "fn c43SpanDrawerCb(sp: __core.C2zCPtr(__core.espan_t)) callconv(.c) void {\n" ++
             "    var cur = sp;\n" ++
             "    while (cur != null) : (cur = cur[0].pnext) {\n" ++
             "        const cnt: usize = @intCast(if (cur[0].count > 0) cur[0].count else 0);\n" ++
             "        const ux0: usize = @intCast(if (cur[0].u >= 0) cur[0].u else 0);\n" ++
-            "        for (0..cnt) |k| { if (ux0 + k < c43_qk_fb.len) c43_qk_fb[ux0 + k] = 42; }\n" ++
+            "        for (0..cnt) |k| { if (ux0 + k < p43_qk_fb.len) p43_qk_fb[ux0 + k] = 42; }\n" ++
             "    }\n" ++
             "}\n" ++
-            "pub export fn c43_run_quake_d_edge_suite() callconv(.c) i32 {\n" ++
-            "    c43_qk_fb = @splat(0);\n" ++
-            "    c43_qk_zspans = 0;\n" ++
-            "    c43_qk_skyspans = 0;\n" ++
+            "pub export fn p43_run_quake_d_edge_suite() callconv(.c) i32 {\n" ++
+            "    p43_qk_fb = @splat(0);\n" ++
+            "    p43_qk_zspans = 0;\n" ++
+            "    p43_qk_skyspans = 0;\n" ++
             "    __c2z_wasm_ext_vars.slot_1 = .{ 4.0, 2.0, 1.0 };\n" ++
             "    __c2z_wasm_ext_vars.slot_2 = 0;\n" ++
-            "    __c2z_wasm_ext_vars.slot_3 = &c43_qk_fb;\n" ++
+            "    __c2z_wasm_ext_vars.slot_3 = &p43_qk_fb;\n" ++
             "    __c2z_wasm_ext_vars.slot_6 = 1.0 / 32.0;\n" ++
             "    __c2z_wasm_ext_vars.slot_7 = 1.0 / 32.0;\n" ++
             "    __c2z_wasm_ext_vars.slot_8 = 32.0;\n" ++
@@ -1799,18 +1799,18 @@ pub fn upgradeShimCompanionForMemfs(gpa: Allocator, unit_id: []const u8, shim_ra
             "    __c2z_wasm_ext_vars.slot_33 = 0;\n" ++
             "    __c2z_wasm_ext_vars.slot_34 = 0;\n" ++
             "    D_DrawSurfaces();\n" ++
-            "    return c43_qk_zspans * 100 + c43_qk_skyspans * 10 + __c2z_wasm_ext_vars.slot_33;\n" ++
+            "    return p43_qk_zspans * 100 + p43_qk_skyspans * 10 + __c2z_wasm_ext_vars.slot_33;\n" ++
             "}\n";
         candidate = try std.fmt.allocPrint(gpa, "{s}{s}", .{ shim_raw, qk_extra });
     } else if (std.mem.eql(u8, unit_id, "rave_sse")) {
         const rv_extra =
-            "\n// Cycle 43: Freestanding RaVE SIMD128 Voxel Path-Tracer Companion Scene & Suite\n" ++
-            "var c43_rave_rng: u32 = 1337;\n" ++
-            "var c43_rave_light_acc: f32 = 0.0;\n" ++
-            "pub fn c43RaveSrand(seed: u32) void { c43_rave_rng = if (seed == 0) 1 else seed; }\n" ++
+            "\n// Pass: Freestanding RaVE SIMD128 Voxel Path-Tracer Companion Scene & Suite\n" ++
+            "var p43_rave_rng: u32 = 1337;\n" ++
+            "var p43_rave_light_acc: f32 = 0.0;\n" ++
+            "pub fn c43RaveSrand(seed: u32) void { p43_rave_rng = if (seed == 0) 1 else seed; }\n" ++
             "pub fn c43RaveRand() i32 {\n" ++
-            "    c43_rave_rng = c43_rave_rng *% 1664525 +% 1013904223;\n" ++
-            "    return @intCast(c43_rave_rng & 0x7fffffff);\n" ++
+            "    p43_rave_rng = p43_rave_rng *% 1664525 +% 1013904223;\n" ++
+            "    return @intCast(p43_rave_rng & 0x7fffffff);\n" ++
             "}\n" ++
             "pub fn c43RaveGetVoxel(vx: i32, vy: i32, vz: i32) __core.rave_voxel {\n" ++
             "    if (vx < 0 or vx >= 8 or vy < 0 or vy >= 8 or vz < 0 or vz >= 8) return 2;\n" ++
@@ -1831,20 +1831,20 @@ pub fn upgradeShimCompanionForMemfs(gpa: Allocator, unit_id: []const u8, shim_ra
             "    return __core.raveNormalize3(.{ .x = dx, .y = dy, .z = 1.0 });\n" ++
             "}\n" ++
             "pub fn c43RaveStoreLight(_: i32, _: i32, _: i32, col: __core.rave_vec3) void {\n" ++
-            "    c43_rave_light_acc += col.x + col.y + col.z;\n" ++
+            "    p43_rave_light_acc += col.x + col.y + col.z;\n" ++
             "}\n" ++
             "pub fn c43RaveGetMaterial(vox: __core.rave_voxel) __core.Material {\n" ++
             "    if (vox == 1) return .{ .color = .{ .x = 0.8, .y = 0.7, .z = 0.5 }, .roughness = 0.4, .emmitance = 0.5 };\n" ++
             "    return .{ .color = .{ .x = 1.0, .y = 1.0, .z = 1.0 }, .roughness = 0.0, .emmitance = 2.0 };\n" ++
             "}\n" ++
-            "pub export fn c43_run_rave_sse_suite() callconv(.c) i32 {\n" ++
-            "    c43_rave_light_acc = 0.0;\n" ++
+            "pub export fn p43_run_rave_sse_suite() callconv(.c) i32 {\n" ++
+            "    p43_rave_light_acc = 0.0;\n" ++
             "    __c2z_wasm_ext_vars.slot_0 = 24;\n" ++
             "    __c2z_wasm_ext_vars.slot_1 = 3;\n" ++
             "    __c2z_wasm_ext_vars.slot_2 = 0;\n" ++
             "    rave_dispatch(4, 4, 1);\n" ++
-            "    if (!@import(\"std\").math.isFinite(c43_rave_light_acc) or c43_rave_light_acc <= 1.0) return -1;\n" ++
-            "    return @intFromFloat(@round(c43_rave_light_acc * 100.0));\n" ++
+            "    if (!@import(\"std\").math.isFinite(p43_rave_light_acc) or p43_rave_light_acc <= 1.0) return -1;\n" ++
+            "    return @intFromFloat(@round(p43_rave_light_acc * 100.0));\n" ++
             "}\n";
         candidate = try std.fmt.allocPrint(gpa, "{s}{s}", .{ shim_raw, rv_extra });
     } else if (shim_raw.len != shim_raw_in.len) {
@@ -1865,7 +1865,7 @@ pub fn upgradeShimCompanionForMemfs(gpa: Allocator, unit_id: []const u8, shim_ra
 // Unit Tests
 // ============================================================================
 
-test "Cycle 43: @Vector(4, i32) Gouraud scanline vectorizer preserves bit-exact pixel/depth values and 0 Audit regressions" {
+test "Pass: @Vector(4, i32) Gouraud scanline vectorizer preserves bit-exact pixel/depth values and 0 Audit regressions" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         "pub inline fn c2zTruncCast(comptime T: type, v: anytype) T { return @truncate(v); }\n" ++

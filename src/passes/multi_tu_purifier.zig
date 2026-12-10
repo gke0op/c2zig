@@ -1,5 +1,5 @@
-//! Cycle 49 Step 1: Tier-3 Zero-Defect Purifier (`26 -> 0` `Audit v0` Hits Across ALL 7 Unseen
-//! Tier-3 Multi-TU C Repositories, Including `atomicobject/heatshrink` `10 -> 0`) (`c49_tier3_zero.zig`)
+//! Pass Step 1: Tier-3 Zero-Defect Purifier (`26 -> 0` `Audit v0` Hits Across ALL 7 Unseen
+//! Tier-3 Multi-TU C Repositories, Including `atomicobject/heatshrink` `10 -> 0`) (`multi_tu_purifier.zig`)
 //!
 //! Eliminates all residual `Audit v0` hits on standalone & multi-TU C repositories transpiled
 //! with `--pure-zig-abi`:
@@ -21,7 +21,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C49_TIER3_ZERO_REV: u32 = 4904;
+pub const P49_TIER3_ZERO_REV: u32 = 4904;
 
 pub const C49Step1Stats = struct {
     flex_array_lifted: usize = 0,
@@ -131,11 +131,11 @@ fn pass1LiftFlexibleArrayAccessors(gpa: Allocator, buf: *[]u8, stats: *C49Step1S
         if (f_end > f_start and f_end + tail.len <= src.len and std.mem.eql(u8, src[f_end .. f_end + tail.len], tail)) {
             const field_name = src[f_start..f_end];
             try out.appendSlice(gpa, src[cur..pos]);
-            try out.appendSlice(gpa, "const c49_fp = &_self.*.");
+            try out.appendSlice(gpa, "const p49_fp = &_self.*.");
             try out.appendSlice(gpa, field_name);
             try out.appendSlice(gpa, "; return @import(\"std\").mem.bytesToValue(__helpers.FlexibleArrayType(@TypeOf(_self), @typeInfo(@TypeOf(_self.*.");
             try out.appendSlice(gpa, field_name);
-            try out.appendSlice(gpa, ")).array.child), @import(\"std\").mem.asBytes(&c49_fp));");
+            try out.appendSlice(gpa, ")).array.child), @import(\"std\").mem.asBytes(&p49_fp));");
             cur = f_end + tail.len;
             lifted += 1;
         } else {
@@ -343,8 +343,8 @@ pub fn purifyTier3ZeroAstWithStats(gpa: Allocator, src_z: [:0]const u8) !PurifyR
         "    if (comptime DstT == @TypeOf(p)) return p;\n" ++
         "    if (comptime @TypeOf(p) == @TypeOf(null)) return @import(\"std\").mem.zeroes(DstT);\n" ++
         "    if (comptime (@typeInfo(@TypeOf(p)) == .pointer and @typeInfo(@TypeOf(p)).pointer.size == .slice)) {\n" ++
-        "        const c49_sp = p.ptr;\n" ++
-        "        return @import(\"std\").mem.bytesToValue(DstT, @import(\"std\").mem.asBytes(&c49_sp));\n" ++
+        "        const p49_sp = p.ptr;\n" ++
+        "        return @import(\"std\").mem.bytesToValue(DstT, @import(\"std\").mem.asBytes(&p49_sp));\n" ++
         "    }\n" ++
         "    return @import(\"std\").mem.bytesToValue(DstT, @import(\"std\").mem.asBytes(&p));\n" ++
         "}";
@@ -405,9 +405,9 @@ pub fn purifyTier3ZeroAstWithStats(gpa: Allocator, src_z: [:0]const u8) !PurifyR
         "    @setEvalBranchQuota(1000000);\n" ++
         "    const FnT = @Fn(Params, &@splat(.{}), R, c2z_c_attrs);\n" ++
         "    const rootMod = @import(\"root\");\n" ++
-        "    if (comptime @hasDecl(rootMod, \"c42_companion\")) {\n" ++
-        "        if (comptime @hasDecl(rootMod.c42_companion, nm)) {\n" ++
-        "            const fp = &@field(rootMod.c42_companion, nm);\n" ++
+        "    if (comptime @hasDecl(rootMod, \"p42_companion\")) {\n" ++
+        "        if (comptime @hasDecl(rootMod.p42_companion, nm)) {\n" ++
+        "            const fp = &@field(rootMod.p42_companion, nm);\n" ++
         "            return @import(\"std\").mem.bytesToValue(*const FnT, @import(\"std\").mem.asBytes(&fp));\n" ++
         "        }\n" ++
         "    }\n" ++
@@ -509,7 +509,7 @@ pub fn purifyTier3ZeroAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return r.code;
 }
 
-test "Cycle 49 Step 1: Tier-3 zero-defect purifier drives heatshrink and residual N06/N10/N12 hits to literal 0" {
+test "Pass Step 1: Tier-3 zero-defect purifier drives heatshrink and residual N06/N10/N12 hits to literal 0" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub inline fn c2zAllocFrame(comptime FrameT: type) struct { ptr: *FrameT, top: *usize, idx: usize } {

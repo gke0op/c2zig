@@ -1,4 +1,4 @@
-//! Cycle 54 (Attack Surface C): Single-Digit Idiom Tail Purifier (`c54_tail_purifier.zig`).
+//! Pass (Attack Surface C): Single-Digit Idiom Tail Purifier (`tail_purifier.zig`).
 //! Targets general, zero-regression tail patterns across wild C repositories:
 //!   1. `[@intCast(expr)]` -> `[c2zIntCast(usize, expr)]` (`btree.c` 19 N03, `dr_wav` N03)
 //!   2. Nameless-param `pub extern fn foo(T0, T1) R;` -> `pub const foo = c2zExtSym(&.{ T0, T1 }, R, "foo");` (`inih` -> 0)
@@ -301,7 +301,7 @@ const C2Z_CTYPE_B_LOC_IMPL =
     \\
 ;
 
-/// Pass 5 (Cycle 55): Replace glibc `c2zExtSym(..., "__ctype_b_loc")` with a pure-Zig comptime ASCII table
+/// Pass 5 (Pass): Replace glibc `c2zExtSym(..., "__ctype_b_loc")` with a pure-Zig comptime ASCII table
 /// so `<ctype.h>` macros (`isalpha`/`isdigit`/`isspace`) work bit-exact on both Linux and freestanding Wasm.
 fn pass5SynthesizeCtypeBLoc(gpa: Allocator, buf: *[]u8) !usize {
     const needle = "pub const ctypeBLoc = c2zExtSym(&.{}, C2zCPtr(C2zCPtrConst(u16)), \"__ctype_b_loc\");";
@@ -320,7 +320,7 @@ fn parseUnsignedLit(raw: []const u8) ?u64 {
     return std.fmt.parseInt(u64, t, 0) catch null;
 }
 
-/// Pass 6 (Cycle 57): Fold constant U64(hi, lo) lookup-table expressions emitted by translate-c:
+/// Pass 6 (Pass): Fold constant U64(hi, lo) lookup-table expressions emitted by translate-c:
 /// `(@as(T1, HI) << @intCast(@as(T2, SH))) +% @as(T3, LO)` (or `|` / `+`) -> exact `0x...` hex literal.
 /// Eliminates 5 Audit hits (3 N04 + 1 N03 + 1 N15) per table entry while remaining 32-bit/64-bit safe.
 fn pass6FoldConstShiftAddU64(gpa: Allocator, buf: *[]u8) !usize {
@@ -385,7 +385,7 @@ fn pass6FoldConstShiftAddU64(gpa: Allocator, buf: *[]u8) !usize {
     return hits;
 }
 
-/// Pass 7 (Cycle 60): Rewrite `lhs += @intCast(expr);` / `lhs -= @intCast(expr);`
+/// Pass 7 (Pass): Rewrite `lhs += @intCast(expr);` / `lhs -= @intCast(expr);`
 /// into signed-safe `c2zPtrAddAssign(&lhs, expr);` / `c2zPtrSubAssign(&lhs, expr);`.
 /// Prevents UB/SIGSEGV when C `ptr += signed_offset` receives a negative offset (e.g. Lua 5.4 `ltable.c` `n += nx`).
 fn pass7RewriteSignedPtrAddAssign(gpa: Allocator, buf: *[]u8) !usize {
@@ -459,7 +459,7 @@ fn pass7RewriteSignedPtrAddAssign(gpa: Allocator, buf: *[]u8) !usize {
     return total;
 }
 
-/// Pass 8 (Cycle 62): Fix C `(void*)-1` sentinel casts (`@as(usize, @intCast(-@as(c_int, 1)))`)
+/// Pass 8 (Pass): Fix C `(void*)-1` sentinel casts (`@as(usize, @intCast(-@as(c_int, 1)))`)
 /// emitted by `zig translate-c` (e.g. SQLite `SQLITE_TRANSIENT`, `MAP_FAILED`) to `@as(usize, @bitCast(@as(isize, -1)))`.
 fn pass8FixNegOneUsizeSentinel(gpa: Allocator, buf: *[]u8) !usize {
     const needle = "@as(usize, @intCast(-@as(c_int, 1)))";
@@ -482,7 +482,7 @@ fn pass8FixNegOneUsizeSentinel(gpa: Allocator, buf: *[]u8) !usize {
     return hits;
 }
 
-/// Pass 9 (Cycle 64): 100% Universal Pure-Zig Lock-Free Segregated L1D Slab Allocator.
+/// Pass 9 (Pass): 100% Universal Pure-Zig Lock-Free Segregated L1D Slab Allocator.
 /// Target-agnostic: intercepts standard C `<stdlib.h>` `pub extern fn malloc/calloc/realloc/free`
 /// in any translated TU with a 10-class pure power-of-2 `@clz` segregated slab (32 B..16 KiB,
 /// 16 MiB .bss arena) and O(1) unsigned pointer-range dispatch so external libc pointers remain
@@ -624,7 +624,7 @@ fn pass9UniversalSlabAlloc(gpa: Allocator, buf: *[]u8) !usize {
     return 1;
 }
 
-/// Pass 10 (Cycle 65): 100% universal `translate-c` codegen bug fixes:
+/// Pass 10 (Pass): 100% universal `translate-c` codegen bug fixes:
 ///   10a: `@as(usize, @bitCast(@as(isize, @intCast(<cmp>))))` -> `@as(usize, @intFromBool(<cmp>))`
 ///        (fixes C `ptr += (a == b)` where `translate-c` emits `@intCast` on a `bool`).
 ///   10b: `@as(?*anyopaque, @ptrCast(@alignCast(x)))` -> `@as(?*anyopaque, @ptrCast(@constCast(@alignCast(x))))`
@@ -900,7 +900,7 @@ pub fn applyUniversalTranslateCFixes(gpa: Allocator, src_z: [:0]const u8) ![:0]u
         }
     }
 
-    // Pass 10g (Cycle 66): Aro emits `@bitCast(@intFromBool(...))` when casting a C boolean
+    // Pass 10g (Pass): Aro emits `@bitCast(@intFromBool(...))` when casting a C boolean
     // expression to a 32-bit C enum / integer typedef (`u1` vs 32-bit size mismatch).
     if (std.mem.indexOf(u8, cur, "@bitCast(@intFromBool(") != null) {
         const bc_fixed = try std.mem.replaceOwned(u8, gpa, cur, "@bitCast(@intFromBool(", "@intCast(@intFromBool(");
@@ -909,7 +909,7 @@ pub fn applyUniversalTranslateCFixes(gpa: Allocator, src_z: [:0]const u8) ![:0]u
         hits += 1;
     }
 
-    // Pass 10h (Cycle 66): Universal SSE/SSE2 `<xmmintrin.h>` / `<emmintrin.h>` `@Vector` Lifter.
+    // Pass 10h (Pass): Universal SSE/SSE2 `<xmmintrin.h>` / `<emmintrin.h>` `@Vector` Lifter.
     // Replaces both `pub extern fn _mm_*(...) ...;` and `pub const _mm_* = c2zExtSym(...);`
     // declarations with Pure-Zig `pub inline fn` `@Vector` implementations.
     if (std.mem.indexOf(u8, cur, "pub extern fn _mm_") != null or std.mem.indexOf(u8, cur, "pub const _mm_") != null) {
@@ -958,7 +958,7 @@ pub fn applyUniversalTranslateCFixes(gpa: Allocator, src_z: [:0]const u8) ![:0]u
         }
     }
 
-    // Pass 10i (Cycle 66): Repair Aro `<emmintrin.h>` 128-bit `@Vector` comparisons (`@Vector(N, bool)`
+    // Pass 10i (Pass): Repair Aro `<emmintrin.h>` 128-bit `@Vector` comparisons (`@Vector(N, bool)`
     // cannot `@bitCast` directly to 128-bit `__m128i`; must `@select` all-ones / all-zeros masks)
     // and enforce modulo-wrapping `+%`/`-%`/`*%` on SSE2 integer lane arithmetic.
     {
@@ -1093,7 +1093,7 @@ pub fn lookupSseVectorInlineReplacement(fn_name: []const u8) ?[]const u8 {
     return null;
 }
 
-/// Pass 10f (Cycle 66): Universal O(N) Non-Address-Taken `fastcc` Promoter & Builtin Inliner.
+/// Pass 10f (Pass): Universal O(N) Non-Address-Taken `fastcc` Promoter & Builtin Inliner.
 /// Run AFTER Sema repair/demotion so `callconv(.c)` stripping never alters fallback extern signatures.
 pub fn applyUniversalFastccPromotion(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     if (std.mem.indexOf(u8, src_z, ") callconv(.c) ") == null) {
@@ -1271,7 +1271,7 @@ pub fn purifyTailIdiomsAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return cand;
 }
 
-test "c54_tail_purifier: lifts subscript @intCast, binds nameless extern fns, and prunes dead helpers" {
+test "p54_tail_purifier: lifts subscript @intCast, binds nameless extern fns, and prunes dead helpers" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\const c2z_ext_layout = @typeInfo(extern struct {}).@"struct".layout;
@@ -1323,7 +1323,7 @@ test "c54_tail_purifier: lifts subscript @intCast, binds nameless extern fns, an
     try std.testing.expectEqual(@as(u64, 0), ptr_aud.count(.N03));
 }
 
-test "c54_tail_purifier: Cycle 66 Pass 10e-10h memmove, fastcc, u1 enum bitcast, and SSE2 @Vector intrinsics" {
+test "p54_tail_purifier: Pass Pass 10e-10h memmove, fastcc, u1 enum bitcast, and SSE2 @Vector intrinsics" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const __m128i = @Vector(2, c_longlong);

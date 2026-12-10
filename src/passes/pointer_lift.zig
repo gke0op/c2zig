@@ -1,4 +1,4 @@
-//! Cycle 30 Track 1 & Track 2 Pure-Zig AST Passes (100% Guardrail-Clean, Zero Silent Swallows)
+//! Pass Track 1 & Track 2 Pure-Zig AST Passes (100% Guardrail-Clean, Zero Silent Swallows)
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
@@ -911,7 +911,7 @@ pub fn deduplicateCallbackFnPtrsAndCastHelpers(gpa: Allocator, src_z: [:0]const 
     return cur;
 }
 
-pub const c31_alloc_frame_hdr =
+pub const p31_alloc_frame_hdr =
     "pub inline fn c2zAllocFrame(comptime FrameT: type) struct { ptr: *FrameT, top: *usize, idx: usize } {\n" ++
     "    @setEvalBranchQuota(1000000);\n" ++
     "    const S = struct {\n" ++
@@ -924,7 +924,7 @@ pub const c31_alloc_frame_hdr =
     "    return .{ .ptr = &(S.st.slots[idx].?), .top = &S.st.top, .idx = idx };\n" ++
     "}\n";
 
-pub const c31_zeroes_hdr =
+pub const p31_zeroes_hdr =
     "pub inline fn c2zZeroes(comptime T: type) T {\n" ++
     "    @setEvalBranchQuota(1000000);\n" ++
     "    return @import(\"std\").mem.zeroes(T);\n" ++
@@ -1300,10 +1300,10 @@ pub fn hoistRemainingFnLocalVarsInPlace(gpa: Allocator, src_z: [:0]const u8) ![:
 
     var hdr: std.ArrayListUnmanaged(u8) = .empty;
     if (std.mem.indexOf(u8, body, "fn c2zAllocFrame(") == null) {
-        try hdr.appendSlice(a, c31_alloc_frame_hdr);
+        try hdr.appendSlice(a, p31_alloc_frame_hdr);
     }
     if (used_zeroes_fn and std.mem.indexOf(u8, body, "fn c2zZeroes(") == null) {
-        try hdr.appendSlice(a, c31_zeroes_hdr);
+        try hdr.appendSlice(a, p31_zeroes_hdr);
     }
     if (hdr.items.len == 0) return gpa.dupeSentinel(u8, body, 0);
     try hdr.appendSlice(a, body);
@@ -1963,7 +1963,7 @@ pub fn cleanAllRemainingPureCPtrs(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return cur;
 }
 
-pub const c31_as_hdr =
+pub const p31_as_hdr =
     "pub inline fn c2zAs(comptime T: type, v: T) T {\n" ++
     "    return v;\n" ++
     "}\n";
@@ -2053,7 +2053,7 @@ pub fn lowerAsCoercions(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
         defer gpa.free(body);
 
         if (std.mem.indexOf(u8, body, "fn c2zAs(") == null) {
-            const joined = try std.fmt.allocPrint(a, "{s}{s}", .{ c31_as_hdr, body });
+            const joined = try std.fmt.allocPrint(a, "{s}{s}", .{ p31_as_hdr, body });
             const nxt = try gpa.dupeSentinel(u8, joined, 0);
             gpa.free(cur);
             cur = nxt;
@@ -2074,7 +2074,7 @@ fn isBuiltinScalarIntName(s: []const u8) bool {
         std.mem.eql(u8, s, "isize") or std.mem.eql(u8, s, "usize");
 }
 
-pub const c31_cast_helper_defs = [7]struct { check: []const u8, def: []const u8 }{
+pub const p31_cast_helper_defs = [7]struct { check: []const u8, def: []const u8 }{
     .{ .check = "fn c2zBitCast(", .def = "pub inline fn c2zBitCast(comptime T: type, v: anytype) T {\n    return @bitCast(v);\n}\n" },
     .{ .check = "fn c2zTruncCast(", .def = "pub inline fn c2zTruncCast(comptime T: type, v: anytype) T {\n    return @truncate(v);\n}\n" },
     .{ .check = "fn c2zIntCast(", .def = "pub inline fn c2zIntCast(comptime T: type, v: anytype) T {\n    return (@import(\"std\").math.cast(T, v)).?;\n}\n" },
@@ -2366,7 +2366,7 @@ pub fn lowerTypedCastsInPureAbi(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
 
     var already: [7]bool = @splat(false);
     for (0..7) |ki| {
-        already[ki] = std.mem.indexOf(u8, src_z, c31_cast_helper_defs[ki].check) != null;
+        already[ki] = std.mem.indexOf(u8, src_z, p31_cast_helper_defs[ki].check) != null;
     }
 
     var enabled: [8]bool = @splat(false);
@@ -2412,8 +2412,8 @@ pub fn lowerTypedCastsInPureAbi(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
 
     var hdr: std.ArrayListUnmanaged(u8) = .empty;
     for ([_]usize{ 5, 6, 0, 1, 2, 3, 4 }) |ki| {
-        if (used[ki] and std.mem.indexOf(u8, body, c31_cast_helper_defs[ki].check) == null) {
-            try hdr.appendSlice(a, c31_cast_helper_defs[ki].def);
+        if (used[ki] and std.mem.indexOf(u8, body, p31_cast_helper_defs[ki].check) == null) {
+            try hdr.appendSlice(a, p31_cast_helper_defs[ki].def);
         }
     }
     if (hdr.items.len == 0) return gpa.dupeSentinel(u8, body, 0);
@@ -2480,7 +2480,7 @@ pub fn foldPromoteIntLiterals(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     const body = (try renderEdits(gpa, a, src_z, eds.items)) orelse return gpa.dupeSentinel(u8, src_z, 0);
     defer gpa.free(body);
     if (std.mem.indexOf(u8, body, "fn c2zAs(") == null) {
-        const joined = try std.fmt.allocPrint(a, "{s}{s}", .{ c31_as_hdr, body });
+        const joined = try std.fmt.allocPrint(a, "{s}{s}", .{ p31_as_hdr, body });
         return gpa.dupeSentinel(u8, joined, 0);
     }
     return gpa.dupeSentinel(u8, body, 0);
@@ -2992,7 +2992,7 @@ pub fn deduplicatePureAbiCallconvC(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 
     return gpa.dupeSentinel(u8, body, 0);
 }
 
-pub const c32_fast_trunc_int_def =
+pub const p32_fast_trunc_int_def =
     "pub inline fn c2zTruncInt(comptime DstT: type, v: anytype) DstT {\n" ++
     "    const dstInfo = @typeInfo(DstT).int;\n" ++
     "    const dstBits = dstInfo.bits;\n" ++
@@ -3030,7 +3030,7 @@ pub const c32_fast_trunc_int_def =
     "    return c2zBitCast(DstT, wideU);\n" ++
     "}";
 
-pub const c32_fast_bitcast_int_def =
+pub const p32_fast_bitcast_int_def =
     "pub inline fn c2zBitCastInt(comptime DstT: type, v: anytype) DstT {\n" ++
     "    const dstBits = @typeInfo(DstT).int.bits;\n" ++
     "    if (comptime dstBits == 0) return 0;\n" ++
@@ -3087,7 +3087,7 @@ pub fn upgradeTruncIntToNativeFastPath(gpa: Allocator, src_z: [:0]const u8) ![:0
                 try eds.append(a, .{
                     .start = astNodeByteStart(&tree, rd),
                     .end = astNodeByteEnd(&tree, rd),
-                    .replacement = c32_fast_trunc_int_def,
+                    .replacement = p32_fast_trunc_int_def,
                 });
             }
             continue;
@@ -3099,7 +3099,7 @@ pub fn upgradeTruncIntToNativeFastPath(gpa: Allocator, src_z: [:0]const u8) ![:0
                 try eds.append(a, .{
                     .start = astNodeByteStart(&tree, rd),
                     .end = astNodeByteEnd(&tree, rd),
-                    .replacement = c32_fast_bitcast_int_def,
+                    .replacement = p32_fast_bitcast_int_def,
                 });
             }
             continue;
@@ -3125,11 +3125,11 @@ pub fn upgradeTruncIntToNativeFastPath(gpa: Allocator, src_z: [:0]const u8) ![:0
     defer gpa.free(body);
 
     var hdr: std.ArrayListUnmanaged(u8) = .empty;
-    if (need_bitcast and !has_bitcast and std.mem.indexOf(u8, body, c31_cast_helper_defs[0].check) == null) {
-        try hdr.appendSlice(a, c31_cast_helper_defs[0].def);
+    if (need_bitcast and !has_bitcast and std.mem.indexOf(u8, body, p31_cast_helper_defs[0].check) == null) {
+        try hdr.appendSlice(a, p31_cast_helper_defs[0].def);
     }
-    if (need_trunccast and !has_trunccast and std.mem.indexOf(u8, body, c31_cast_helper_defs[1].check) == null) {
-        try hdr.appendSlice(a, c31_cast_helper_defs[1].def);
+    if (need_trunccast and !has_trunccast and std.mem.indexOf(u8, body, p31_cast_helper_defs[1].check) == null) {
+        try hdr.appendSlice(a, p31_cast_helper_defs[1].def);
     }
     if (hdr.items.len == 0) return gpa.dupeSentinel(u8, body, 0);
     try hdr.appendSlice(a, body);
@@ -3222,7 +3222,7 @@ test "C32 upgradeTruncIntToNativeFastPath matches C99 two's-complement across wi
     try std.testing.expect(std.mem.indexOf(u8, upgraded, "const oneI: i128") == null);
 }
 
-pub const c32_with_stack_def =
+pub const p32_with_stack_def =
     "pub inline fn c2zWithStack(comptime FrameT: type, comptime RetT: type, init_val: FrameT, args: anytype, comptime bodyFn: anytype) RetT {\n" ++
     "    var c2zF: FrameT = init_val;\n" ++
     "    if (comptime @typeInfo(@TypeOf(args)).@\"struct\".field_types.len == 0) {\n" ++
@@ -3932,8 +3932,8 @@ pub fn promoteStackFramesAndLoopSteps(
                     var end_wd = ws_span[1];
                     if (end_wd < cur.len and cur[end_wd] == '\n') end_wd += 1;
                     try eds_c.append(a, .{ .start = ws_span[0], .end = end_wd, .replacement = "" });
-                } else if (!std.mem.eql(u8, tree.getNodeSource(wd), c32_with_stack_def)) {
-                    try eds_c.append(a, .{ .start = ws_span[0], .end = ws_span[1], .replacement = c32_with_stack_def });
+                } else if (!std.mem.eql(u8, tree.getNodeSource(wd), p32_with_stack_def)) {
+                    try eds_c.append(a, .{ .start = ws_span[0], .end = ws_span[1], .replacement = p32_with_stack_def });
                 }
             }
             if (shift_decl) |sd| {
@@ -3958,11 +3958,11 @@ pub fn promoteStackFramesAndLoopSteps(
 
             var hdr_c: std.ArrayListUnmanaged(u8) = .empty;
             if ((used_with_stack or ext_ws_calls > 0) and ws_decl == null and std.mem.indexOf(u8, cur, "fn c2zWithStack(") == null) {
-                try hdr_c.appendSlice(a, c32_with_stack_def);
+                try hdr_c.appendSlice(a, p32_with_stack_def);
                 try hdr_c.append(a, '\n');
             }
             if (used_zeroes and !has_zeroes_fn and std.mem.indexOf(u8, cur, "fn c2zZeroes(") == null) {
-                try hdr_c.appendSlice(a, c31_zeroes_hdr);
+                try hdr_c.appendSlice(a, p31_zeroes_hdr);
             }
             if (hdr_c.items.len > 0) {
                 try hdr_c.appendSlice(a, cur);
@@ -4012,9 +4012,9 @@ test "C32 promoteStackFramesAndLoopSteps promotes c2zAllocFrame and lowers c2zSt
 
     const gpa = std.testing.allocator;
     const sample_in: [:0]const u8 =
-        c31_alloc_frame_hdr ++
-        c31_zeroes_hdr ++
-        c32_fast_trunc_int_def ++ "\n" ++
+        p31_alloc_frame_hdr ++
+        p31_zeroes_hdr ++
+        p32_fast_trunc_int_def ++ "\n" ++
         "pub inline fn c2zBitCast(comptime T: type, v: anytype) T { return @bitCast(v); }\n" ++
         "pub inline fn c2zTruncCast(comptime T: type, v: anytype) T { return @truncate(v); }\n" ++
         "inline fn c2zShiftAmt(comptime LhsT: type, amt: anytype) @import(\"std\").math.Log2Int(LhsT) {\n" ++

@@ -1,6 +1,6 @@
-//! Cycle 42: Wasm32 `+simd128`/`+relaxed_simd` Vector Emission, Per-Frame L1D Arena/Bump Reset
-//! Reuse (`c2zRootArena*` + `c42_arena_reset`), Cross-TU Direct-Zig Inline Symbol Linking,
-//! & Rasterizer Clear/Scanline SIMD128 Vectorization (`c42_simd_arena_wasm.zig`).
+//! Pass: Wasm32 `+simd128`/`+relaxed_simd` Vector Emission, Per-Frame L1D Arena/Bump Reset
+//! Reuse (`c2zRootArena*` + `p42_arena_reset`), Cross-TU Direct-Zig Inline Symbol Linking,
+//! & Rasterizer Clear/Scanline SIMD128 Vectorization (`simd_arena_wasm.zig`).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -9,7 +9,7 @@ const audit = @import("../audit.zig");
 const c39 = @import("freestanding_rt.zig");
 const c41 = @import("multi_tu_wasm.zig");
 
-pub const C42_REV: u32 = 42;
+pub const P42_REV: u32 = 42;
 
 /// Canonical Wasm32 CPU feature string enabling 128-bit SIMD, Relaxed SIMD (FMA/laneselect/relaxed
 /// min-max/trunc), bulk memory (`memory.fill`/`memory.copy`), non-trapping float-to-int, and sign-ext.
@@ -894,16 +894,16 @@ pub fn linkUnitCrossTuDirectCalls(
             try sb.append(a, '(');
             for (params, 0..) |pt, pi| {
                 if (pi > 0) try sb.appendSlice(a, ", ");
-                try sb.appendSlice(a, try std.fmt.allocPrint(a, "c42_p{d}: {s}", .{ pi, pt }));
+                try sb.appendSlice(a, try std.fmt.allocPrint(a, "p42_p{d}: {s}", .{ pi, pt }));
             }
             try sb.appendSlice(a, ") ");
             try sb.appendSlice(a, ret_s);
             try sb.appendSlice(a, " {\n");
             const target_expr = if (std.mem.eql(u8, tgt.mod_import, "root"))
                 if (group == .tinygl and (std.mem.eql(u8, tgt.fn_name, "gl_get_context") or std.mem.eql(u8, tgt.fn_name, "clampf") or std.mem.eql(u8, tgt.fn_name, "gl_V3_Norm_Fast") or std.mem.eql(u8, tgt.fn_name, "gl_clipcode") or std.mem.eql(u8, tgt.fn_name, "gl_add_op") or std.mem.eql(u8, tgt.fn_name, "gl_add_feedback")))
-                    try std.fmt.allocPrint(a, "@import(\"root\").c42_companion.c46Inline_{s}", .{tgt.fn_name})
+                    try std.fmt.allocPrint(a, "@import(\"root\").p42_companion.c46Inline_{s}", .{tgt.fn_name})
                 else
-                    try std.fmt.allocPrint(a, "@import(\"root\").c42_companion.{s}", .{tgt.fn_name})
+                    try std.fmt.allocPrint(a, "@import(\"root\").p42_companion.{s}", .{tgt.fn_name})
             else
                 try std.fmt.allocPrint(a, "@import(\"{s}\").{s}", .{ tgt.mod_import, tgt.fn_name });
             if (params.len > 0) {
@@ -918,7 +918,7 @@ pub fn linkUnitCrossTuDirectCalls(
             }
             for (0..params.len) |pi| {
                 if (pi > 0) try sb.appendSlice(a, ", ");
-                try sb.appendSlice(a, try std.fmt.allocPrint(a, "c42CrossConv(C42P[{d}].?, c42_p{d})", .{ pi, pi }));
+                try sb.appendSlice(a, try std.fmt.allocPrint(a, "c42CrossConv(C42P[{d}].?, p42_p{d})", .{ pi, pi }));
             }
             if (std.mem.eql(u8, ret_s, "void")) {
                 try sb.appendSlice(a, ");\n}\n");
@@ -967,7 +967,7 @@ pub fn linkUnitCrossTuDirectCalls(
     if (std.mem.indexOf(u8, cand, ", c2zZeroes(C2z") != null) {
         const z_old = ", c2zZeroes(C2z";
         const z_new = if (std.mem.eql(u8, unit_id, "tinygl_ztriangle") or std.mem.eql(u8, unit_id, "tinygl_zline") or std.mem.eql(u8, unit_id, "tinygl_light") or std.mem.eql(u8, unit_id, "tinygl_image_util"))
-            ", @import(\"root\").c42_companion.c46TinyGlFastFrame(C2z"
+            ", @import(\"root\").p42_companion.c46TinyGlFastFrame(C2z"
         else
             ", @import(\"root\").c42FastFrameInit(C2z";
         var sb_z: std.ArrayListUnmanaged(u8) = .empty;
@@ -1023,14 +1023,14 @@ pub fn linkUnitCrossTuDirectCalls(
 }
 
 /// Shared 256 KiB 16-Byte-Aligned Per-Frame L1D Arena/Bump Reset Pool injected into every
-/// Cycle 42 Multi-TU Bundle Root:
+/// Pass Multi-TU Bundle Root:
 /// - O(1) 16-byte-aligned bump allocation (`c2zRootArenaAlloc` / `c2zRootArenaCalloc`)
 /// - O(1) in-place top-of-arena `realloc` (`c2zRootArenaRealloc`, zero `@memcpy`)
 /// - O(1) LIFO pop + automatic `live == 0` full cursor reset (`c2zRootArenaFree`)
-/// - Explicit exported `c42_arena_reset()` for host frame-loop boundaries
+/// - Explicit exported `p42_arena_reset()` for host frame-loop boundaries
 /// - Seamless fallback to `wasm_allocator` / `c_allocator` if an allocation exceeds 256 KiB
 pub const SHARED_ROOT_ARENA_POOL_GLUE =
-    \\pub const c42_companion = @This();
+    \\pub const p42_companion = @This();
     \\pub inline fn c46TinyGlFastFrame(comptime T: type) T {
     \\    if (comptime (@sizeOf(T) >= 64)) return undefined;
     \\    return @import("std").mem.zeroes(T);
@@ -1055,11 +1055,11 @@ pub const SHARED_ROOT_ARENA_POOL_GLUE =
     \\        else => return @import("std").mem.zeroes(T),
     \\    }
     \\}
-    \\const C42_ARENA_CAP: usize = 256 * 1024;
-    \\var c42_arena_buf: [C42_ARENA_CAP]u8 align(16) = undefined;
-    \\var c42_arena_off: usize = 0;
-    \\var c42_arena_live: usize = 0;
-    \\var c42_arena_tag: u8 = 0x42;
+    \\const P42_ARENA_CAP: usize = 256 * 1024;
+    \\var p42_arena_buf: [P42_ARENA_CAP]u8 align(16) = undefined;
+    \\var p42_arena_off: usize = 0;
+    \\var p42_arena_live: usize = 0;
+    \\var p42_arena_tag: u8 = 0x42;
     \\
     \\fn c42FallbackBacking() @import("std").mem.Allocator {
     \\    const b = @import("builtin");
@@ -1067,7 +1067,7 @@ pub const SHARED_ROOT_ARENA_POOL_GLUE =
     \\    if (b.link_libc) return @import("std").heap.c_allocator;
     \\    return @import("std").heap.page_allocator;
     \\}
-    \\const c42_root_arena_vtable = @import("std").mem.Allocator.VTable{
+    \\const p42_root_arena_vtable = @import("std").mem.Allocator.VTable{
     \\    .alloc = struct {
     \\        fn alloc(_: *anyopaque, len: usize, alignment: @import("std").mem.Alignment, ret_addr: usize) ?[*]u8 {
     \\            return c42FallbackBacking().rawAlloc(len, alignment, ret_addr);
@@ -1082,19 +1082,19 @@ pub const SHARED_ROOT_ARENA_POOL_GLUE =
     \\    }.free,
     \\};
     \\pub inline fn c2zRootArenaAllocator() @import("std").mem.Allocator {
-    \\    return .{ .ptr = @ptrCast(&c42_arena_tag), .vtable = &c42_root_arena_vtable };
+    \\    return .{ .ptr = @ptrCast(&p42_arena_tag), .vtable = &p42_root_arena_vtable };
     \\}
     \\pub inline fn c2zIsRootArena(p: *anyopaque) bool {
-    \\    return p == @as(*anyopaque, @ptrCast(&c42_arena_tag));
+    \\    return p == @as(*anyopaque, @ptrCast(&p42_arena_tag));
     \\}
-    \\pub export fn c42_arena_reset() callconv(.c) void {
-    \\    c42_arena_off = 0;
-    \\    c42_arena_live = 0;
+    \\pub export fn p42_arena_reset() callconv(.c) void {
+    \\    p42_arena_off = 0;
+    \\    p42_arena_live = 0;
     \\}
     \\inline fn c42InArena(base: [*]const u8) bool {
     \\    const addr = @intFromPtr(base);
-    \\    const start = @intFromPtr(&c42_arena_buf[0]);
-    \\    return addr >= start and addr < start + C42_ARENA_CAP;
+    \\    const start = @intFromPtr(&p42_arena_buf[0]);
+    \\    return addr >= start and addr < start + P42_ARENA_CAP;
     \\}
     \\noinline fn c42FallbackAlloc(sz: usize) ?*anyopaque {
     \\    const gpa = c42FallbackBacking();
@@ -1114,12 +1114,12 @@ pub const SHARED_ROOT_ARENA_POOL_GLUE =
     \\    const hdr: usize = 16;
     \\    const total_raw = sz +| hdr;
     \\    const total = (total_raw + 15) & ~@as(usize, 15);
-    \\    if (total >= hdr and c42_arena_off + total <= C42_ARENA_CAP) {
-    \\        const off = c42_arena_off;
-    \\        c42_arena_off = off + total;
-    \\        c42_arena_live += 1;
-    \\        @import("std").mem.writeInt(usize, c42_arena_buf[off..][0..@sizeOf(usize)], total, .little);
-    \\        return @ptrCast(&c42_arena_buf[off + hdr]);
+    \\    if (total >= hdr and p42_arena_off + total <= P42_ARENA_CAP) {
+    \\        const off = p42_arena_off;
+    \\        p42_arena_off = off + total;
+    \\        p42_arena_live += 1;
+    \\        @import("std").mem.writeInt(usize, p42_arena_buf[off..][0..@sizeOf(usize)], total, .little);
+    \\        return @ptrCast(&p42_arena_buf[off + hdr]);
     \\    }
     \\    return c42FallbackAlloc(sz);
     \\}
@@ -1137,12 +1137,12 @@ pub const SHARED_ROOT_ARENA_POOL_GLUE =
     \\    const base = @as([*]u8, @ptrCast(p)) - hdr;
     \\    const total = @import("std").mem.readInt(usize, base[0..@sizeOf(usize)], .little);
     \\    if (c42InArena(base)) {
-    \\        if (c42_arena_live > 0) c42_arena_live -= 1;
-    \\        if (c42_arena_live == 0) {
-    \\            c42_arena_off = 0;
+    \\        if (p42_arena_live > 0) p42_arena_live -= 1;
+    \\        if (p42_arena_live == 0) {
+    \\            p42_arena_off = 0;
     \\        } else {
-    \\            const off_end = (@intFromPtr(base) - @intFromPtr(&c42_arena_buf[0])) + total;
-    \\            if (off_end == c42_arena_off) c42_arena_off -= total;
+    \\            const off_end = (@intFromPtr(base) - @intFromPtr(&p42_arena_buf[0])) + total;
+    \\            if (off_end == p42_arena_off) p42_arena_off -= total;
     \\        }
     \\        return;
     \\    }
@@ -1161,12 +1161,12 @@ pub const SHARED_ROOT_ARENA_POOL_GLUE =
     \\    const old_cap = if (old_total > hdr) old_total - hdr else 0;
     \\    if (sz <= old_cap) return p;
     \\    if (c42InArena(base)) {
-    \\        const base_off = @intFromPtr(base) - @intFromPtr(&c42_arena_buf[0]);
-    \\        if (base_off + old_total == c42_arena_off) {
+    \\        const base_off = @intFromPtr(base) - @intFromPtr(&p42_arena_buf[0]);
+    \\        if (base_off + old_total == p42_arena_off) {
     \\            const new_total = ((sz + hdr) + 15) & ~@as(usize, 15);
-    \\            if (base_off + new_total <= C42_ARENA_CAP) {
-    \\                c42_arena_off = base_off + new_total;
-    \\                @import("std").mem.writeInt(usize, c42_arena_buf[base_off..][0..@sizeOf(usize)], new_total, .little);
+    \\            if (base_off + new_total <= P42_ARENA_CAP) {
+    \\                p42_arena_off = base_off + new_total;
+    \\                @import("std").mem.writeInt(usize, p42_arena_buf[base_off..][0..@sizeOf(usize)], new_total, .little);
     \\                return p;
     \\            }
     \\        }
@@ -1185,8 +1185,8 @@ pub const SHARED_ROOT_ARENA_POOL_GLUE =
     \\
 ;
 
-/// Emits a Cycle 42 Multi-TU Bundle Root source (`wasm_bundle_<group>.zig`) equipped with the
-/// shared 256 KiB 16-byte-aligned L1D Arena/Bump Reset Pool + `c42_arena_reset` export, and
+/// Emits a Pass Multi-TU Bundle Root source (`wasm_bundle_<group>.zig`) equipped with the
+/// shared 256 KiB 16-byte-aligned L1D Arena/Bump Reset Pool + `p42_arena_reset` export, and
 /// upgrades `c41HeapAlloc`/`c41HeapFree` in companion helpers to use `c2zRootArenaAlloc`/`Free`.
 pub fn emitC42MultiTuBundleSource(
     gpa: Allocator,
@@ -1381,7 +1381,7 @@ pub fn inspectWasmSimdBinary(wasm_bytes: []const u8, expected_suite_sym: []const
                 const kind = wasm_bytes[sp];
                 sp += 1;
                 _ = readUleb128(wasm_bytes, &sp) orelse return error.MalformedExportIndex;
-                if (kind == 0 and std.mem.eql(u8, nm, "c42_arena_reset")) {
+                if (kind == 0 and std.mem.eql(u8, nm, "p42_arena_reset")) {
                     prof.has_arena_reset_export = true;
                 }
             }
@@ -1407,7 +1407,7 @@ pub fn inspectWasmSimdBinary(wasm_bytes: []const u8, expected_suite_sym: []const
 // Unit Tests
 // ============================================================================
 
-test "Cycle 42: purifySimdArenaAst lifts root arena hooks, removes @intCast loop bounds, and vectorizes RGBA/depth clears with strict Audit Pareto gain" {
+test "Pass: purifySimdArenaAst lifts root arena hooks, removes @intCast loop bounds, and vectorizes RGBA/depth clears with strict Audit Pareto gain" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub inline fn c2zTruncCast(comptime T: type, v: anytype) T {
@@ -1479,7 +1479,7 @@ test "Cycle 42: purifySimdArenaAst lifts root arena hooks, removes @intCast loop
     try std.testing.expect(aud1.count(.N03) < aud0.count(.N03));
 }
 
-test "Cycle 42: L1D Arena/Bump Reset Pool executes O(1) alloc, in-place realloc, LIFO pop, and live==0 auto-reset" {
+test "Pass: L1D Arena/Bump Reset Pool executes O(1) alloc, in-place realloc, LIFO pop, and live==0 auto-reset" {
     const Pool = struct {
         var buf: [4096]u8 align(16) = undefined;
         var off: usize = 0;

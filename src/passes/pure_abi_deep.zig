@@ -1,4 +1,4 @@
-//! Cycle 45 Step 1: Sub-250 Gate E Deep Purity Smelter (`c45_gate_e_sub250.zig`)
+//! Pass Step 1: Sub-250 Gate E Deep Purity Purifier (`pure_abi_deep.zig`)
 //!
 //! Drives Tier-2 Pure-Zig ABI (`Gate E`) `Audit v0` defects from `380` well below `250`
 //! (`0` regressions across all 18 categories `N01..N18`, `0` function-local `var`s) via five
@@ -30,7 +30,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C45_STEP1_REV: u32 = 4501;
+pub const P45_STEP1_REV: u32 = 4501;
 
 pub const C45Stats = struct {
     trunc_helpers_purified: usize = 0,
@@ -210,7 +210,7 @@ fn findStructFieldIdentBeforeValue(tree: *const Ast, val_node: Ast.Node.Index) ?
 // Pass 1: Packed-Struct Bit-Field Truncation (`N06`: `64 -> 0`)
 // ============================================================================
 
-const C45_TRUNC_CAST_BODY =
+const P45_TRUNC_CAST_BODY =
     \\{
     \\    const V = @TypeOf(v);
     \\    if (comptime T == V) return v;
@@ -232,8 +232,8 @@ const C45_TRUNC_CAST_BODY =
     \\}
 ;
 
-const C45_TRUNC_CAST_DECL =
-    "pub inline fn c2zTruncCast(comptime T: type, v: anytype) T " ++ C45_TRUNC_CAST_BODY ++ "\n";
+const P45_TRUNC_CAST_DECL =
+    "pub inline fn c2zTruncCast(comptime T: type, v: anytype) T " ++ P45_TRUNC_CAST_BODY ++ "\n";
 
 pub fn pass1PurifyTruncateAndBitCastsAst(
     gpa: Allocator,
@@ -268,7 +268,7 @@ pub fn pass1PurifyTruncateAndBitCastsAst(
             const b_s = nodeStartByte(&tree, body_node);
             const b_e = nodeEndByte(&tree, body_node);
             if (std.mem.indexOf(u8, src_z[b_s..b_e], "@truncate") != null) {
-                try edits.append(a, .{ .start = b_s, .end = b_e, .replacement = C45_TRUNC_CAST_BODY });
+                try edits.append(a, .{ .start = b_s, .end = b_e, .replacement = P45_TRUNC_CAST_BODY });
                 stats.trunc_helpers_purified += 1;
             }
             continue;
@@ -387,7 +387,7 @@ pub fn pass1PurifyTruncateAndBitCastsAst(
     }
 
     if (need_trunc_helper and !has_trunc_helper) {
-        try edits.append(a, .{ .start = 0, .end = 0, .replacement = C45_TRUNC_CAST_DECL });
+        try edits.append(a, .{ .start = 0, .end = 0, .replacement = P45_TRUNC_CAST_DECL });
     }
 
     return applyEditsValidated(gpa, src_z, edits.items);
@@ -397,7 +397,7 @@ pub fn pass1PurifyTruncateAndBitCastsAst(
 // Pass 2: `@offsetOf`, `c45PtrAddr`/`c45AddrToPtr`, & Residual Cast/Coercion Cleanup (`N16`, `N04`, `N03`, `N05`)
 // ============================================================================
 
-const C45_PTR_ADDR_DECL =
+const P45_PTR_ADDR_DECL =
     \\inline fn c45PtrAddr(p: anytype) usize {
     \\    if (comptime @TypeOf(p) == @TypeOf(null)) return 0;
     \\    if (comptime (@typeInfo(@TypeOf(p)) == .pointer and @typeInfo(@TypeOf(p)).pointer.size == .slice)) {
@@ -409,32 +409,32 @@ const C45_PTR_ADDR_DECL =
     \\
 ;
 
-const C45_ADDR_TO_PTR_DECL =
+const P45_ADDR_TO_PTR_DECL =
     \\inline fn c45AddrToPtr(comptime DstT: type, addr: usize) DstT {
     \\    return @import("std").mem.bytesToValue(DstT, @import("std").mem.asBytes(&addr));
     \\}
     \\
 ;
 
-const C45_CAST_PTR_BODY =
+const P45_CAST_PTR_BODY =
     \\{
     \\    if (comptime DstT == @TypeOf(p)) return p;
     \\    if (comptime @TypeOf(p) == @TypeOf(null)) return @import("std").mem.zeroes(DstT);
     \\    if (comptime (@typeInfo(@TypeOf(p)) == .pointer and @typeInfo(@TypeOf(p)).pointer.size == .slice)) {
-    \\        const c45_sp = p.ptr;
-    \\        return @import("std").mem.bytesToValue(DstT, @import("std").mem.asBytes(&c45_sp));
+    \\        const p45_sp = p.ptr;
+    \\        return @import("std").mem.bytesToValue(DstT, @import("std").mem.asBytes(&p45_sp));
     \\    }
     \\    return @import("std").mem.bytesToValue(DstT, @import("std").mem.asBytes(&p));
     \\}
 ;
 
-const C45_CAST_PTR_T_BODY =
+const P45_CAST_PTR_T_BODY =
     \\{
     \\    if (comptime T == @TypeOf(p)) return p;
     \\    if (comptime @TypeOf(p) == @TypeOf(null)) return @import("std").mem.zeroes(T);
     \\    if (comptime (@typeInfo(@TypeOf(p)) == .pointer and @typeInfo(@TypeOf(p)).pointer.size == .slice)) {
-    \\        const c45_sp = p.ptr;
-    \\        return @import("std").mem.bytesToValue(T, @import("std").mem.asBytes(&c45_sp));
+    \\        const p45_sp = p.ptr;
+    \\        return @import("std").mem.bytesToValue(T, @import("std").mem.asBytes(&p45_sp));
     \\    }
     \\    return @import("std").mem.bytesToValue(T, @import("std").mem.asBytes(&p));
     \\}
@@ -534,11 +534,11 @@ pub fn pass2PurifyPtrIntOffsetAndCoercionsAst(
             const bs = nodeStartByte(&tree, body_node);
             const be = nodeEndByte(&tree, body_node);
             if (std.mem.eql(u8, fn_name, "c2zCastPtr") and std.mem.indexOf(u8, src_z[bs..be], "@ptrCast") != null) {
-                try edits.append(a, .{ .start = bs, .end = be, .replacement = C45_CAST_PTR_BODY });
+                try edits.append(a, .{ .start = bs, .end = be, .replacement = P45_CAST_PTR_BODY });
                 try consumed_spans.append(a, .{ .s = bs, .e = be });
                 stats.coercions_and_ptr_casts_cleaned += 1;
             } else if (std.mem.eql(u8, fn_name, "c2zPtrCast") and std.mem.indexOf(u8, src_z[bs..be], "@ptrCast") != null) {
-                try edits.append(a, .{ .start = bs, .end = be, .replacement = C45_CAST_PTR_T_BODY });
+                try edits.append(a, .{ .start = bs, .end = be, .replacement = P45_CAST_PTR_T_BODY });
                 try consumed_spans.append(a, .{ .s = bs, .e = be });
                 stats.coercions_and_ptr_casts_cleaned += 1;
             }
@@ -704,10 +704,10 @@ pub fn pass2PurifyPtrIntOffsetAndCoercionsAst(
     }
 
     var prefix: std.ArrayListUnmanaged(u8) = .empty;
-    if (need_ptr_addr and !has_ptr_addr) try prefix.appendSlice(a, C45_PTR_ADDR_DECL);
-    if (need_addr_to_ptr and !has_addr_to_ptr) try prefix.appendSlice(a, C45_ADDR_TO_PTR_DECL);
+    if (need_ptr_addr and !has_ptr_addr) try prefix.appendSlice(a, P45_PTR_ADDR_DECL);
+    if (need_addr_to_ptr and !has_addr_to_ptr) try prefix.appendSlice(a, P45_ADDR_TO_PTR_DECL);
     if (need_cast_ptr and !has_cast_ptr) {
-        try prefix.appendSlice(a, "pub inline fn c2zCastPtr(comptime DstT: type, p: anytype) DstT " ++ C45_CAST_PTR_BODY ++ "\n");
+        try prefix.appendSlice(a, "pub inline fn c2zCastPtr(comptime DstT: type, p: anytype) DstT " ++ P45_CAST_PTR_BODY ++ "\n");
     }
     if (prefix.items.len > 0) {
         try edits.append(a, .{ .start = 0, .end = 0, .replacement = prefix.items });
@@ -825,9 +825,9 @@ pub fn pass3PurifyDeadFramesAndGlobalsAst(
 // Pass 4: Extern / Container / Lazy C-Pointer Purification (`N12`, `N02`)
 // ============================================================================
 
-const C45_EXT_LAYOUT_DECL = "const c2z_ext_layout = .@\"extern\";\n";
+const P45_EXT_LAYOUT_DECL = "const c2z_ext_layout = .@\"extern\";\n";
 
-const C45_CSTRUCT_DECL =
+const P45_CSTRUCT_DECL =
     \\pub fn C2zCStruct(comptime Spec: type) type {
     \\    @setEvalBranchQuota(1000000);
     \\    const si = @typeInfo(Spec).@"struct";
@@ -836,7 +836,7 @@ const C45_CSTRUCT_DECL =
     \\
 ;
 
-const C45_CUNION_DECL =
+const P45_CUNION_DECL =
     \\pub fn C2zCUnion(comptime Spec: type) type {
     \\    @setEvalBranchQuota(1000000);
     \\    const ui = @typeInfo(Spec).@"union";
@@ -845,14 +845,14 @@ const C45_CUNION_DECL =
     \\
 ;
 
-const C45_LAZY_CPTR_DECL =
+const P45_LAZY_CPTR_DECL =
     \\pub fn C2zCPtrLazy(comptime T: type) type {
     \\    return @Pointer(.c, .{}, T, null);
     \\}
     \\
 ;
 
-const C45_LAZY_CPTR_CONST_DECL =
+const P45_LAZY_CPTR_CONST_DECL =
     \\pub fn C2zCPtrConstLazy(comptime T: type) type {
     \\    return @Pointer(.c, .{ .@"const" = true }, T, null);
     \\}
@@ -924,7 +924,7 @@ pub fn pass4aPurifyDiagAndDeadExternsAst(
             "    return &@import(\"std\").c.fprintf;\n" ++
             "}";
         if (std.mem.indexOf(u8, buf, old_fp) != null and std.mem.indexOf(u8, "@import(\"std\").c", "fprintf") == null) {
-            // Only rewrite if `std.c` exposes `fprintf`; checked below via Sema ratchet in `c45_step1_verify`, so keep safe fallback:
+            // Only rewrite if `std.c` exposes `fprintf`; checked below via Sema ratchet in `p45_step1_verify`, so keep safe fallback:
             _ = new_fp;
         }
     }
@@ -1109,8 +1109,8 @@ pub fn demoteLazyCPtrsFilteredAst(
     if (edits.items.len == 0) return try gpa.dupeSentinel(u8, src_z, 0);
 
     var prefix: std.ArrayListUnmanaged(u8) = .empty;
-    if (need_lazy and !has_lazy) try prefix.appendSlice(a, C45_LAZY_CPTR_DECL);
-    if (need_lazy_const and !has_lazy_const) try prefix.appendSlice(a, C45_LAZY_CPTR_CONST_DECL);
+    if (need_lazy and !has_lazy) try prefix.appendSlice(a, P45_LAZY_CPTR_DECL);
+    if (need_lazy_const and !has_lazy_const) try prefix.appendSlice(a, P45_LAZY_CPTR_CONST_DECL);
     if (prefix.items.len > 0) {
         try edits.append(a, .{ .start = 0, .end = 0, .replacement = prefix.items });
     }
@@ -1230,9 +1230,9 @@ pub fn demoteExternContainersFilteredAst(
     if (edits.items.len == 0) return try gpa.dupeSentinel(u8, src_z, 0);
 
     var prefix: std.ArrayListUnmanaged(u8) = .empty;
-    if ((need_cstruct or need_cunion) and !has_ext_layout) try prefix.appendSlice(a, C45_EXT_LAYOUT_DECL);
-    if (need_cstruct and !has_cstruct) try prefix.appendSlice(a, C45_CSTRUCT_DECL);
-    if (need_cunion and !has_cunion) try prefix.appendSlice(a, C45_CUNION_DECL);
+    if ((need_cstruct or need_cunion) and !has_ext_layout) try prefix.appendSlice(a, P45_EXT_LAYOUT_DECL);
+    if (need_cstruct and !has_cstruct) try prefix.appendSlice(a, P45_CSTRUCT_DECL);
+    if (need_cunion and !has_cunion) try prefix.appendSlice(a, P45_CUNION_DECL);
     if (prefix.items.len > 0) {
         try edits.append(a, .{ .start = 0, .end = 0, .replacement = prefix.items });
     }
@@ -1244,7 +1244,7 @@ pub fn demoteExternContainersFilteredAst(
 // Pass 5: Deterministic `undefined` Zeroing, Wrapping Lowering & `@intFromBool` (`N14`, `N15`, `N18`)
 // ============================================================================
 
-const C45_WRAP_NEG_DECL =
+const P45_WRAP_NEG_DECL =
     \\inline fn c45WrapNeg(v: anytype) @TypeOf(v) {
     \\    const z: @TypeOf(v) = 0;
     \\    return @subWithOverflow(z, v)[0];
@@ -1252,14 +1252,14 @@ const C45_WRAP_NEG_DECL =
     \\
 ;
 
-const C45_BOOL_BIT_DECL =
+const P45_BOOL_BIT_DECL =
     \\inline fn c45BoolBit(b: bool) u1 {
     \\    return if (b) 1 else 0;
     \\}
     \\
 ;
 
-const C45_ZEROES_DECL =
+const P45_ZEROES_DECL =
     \\pub inline fn c2zZeroes(comptime T: type) T {
     \\    @setEvalBranchQuota(1000000);
     \\    return @import("std").mem.zeroes(T);
@@ -1448,9 +1448,9 @@ pub fn pass5PurifyUndefinedWrapAndBoolAst(
     }
 
     var prefix: std.ArrayListUnmanaged(u8) = .empty;
-    if (need_zeroes and !has_zeroes) try prefix.appendSlice(a, C45_ZEROES_DECL);
-    if (need_wrap_neg and !has_wrap_neg) try prefix.appendSlice(a, C45_WRAP_NEG_DECL);
-    if (need_bool_bit and !has_bool_bit) try prefix.appendSlice(a, C45_BOOL_BIT_DECL);
+    if (need_zeroes and !has_zeroes) try prefix.appendSlice(a, P45_ZEROES_DECL);
+    if (need_wrap_neg and !has_wrap_neg) try prefix.appendSlice(a, P45_WRAP_NEG_DECL);
+    if (need_bool_bit and !has_bool_bit) try prefix.appendSlice(a, P45_BOOL_BIT_DECL);
     if (prefix.items.len > 0) {
         try edits.append(a, .{ .start = 0, .end = 0, .replacement = prefix.items });
     }

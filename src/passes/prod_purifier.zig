@@ -1,4 +1,4 @@
-//! Cycle 50 Phase 1: Production GitHub C Repository Purifier (`c50_prod_purifier.zig`)
+//! Pass Phase 1: Production GitHub C Repository Purifier (`prod_purifier.zig`)
 //!
 //! Eliminates residual real-world production C patterns observed across untouched upstream GitHub
 //! repositories (`kokke/tiny-AES-c`, `DaveGamble/cJSON`, `antirez/sds`, `tidwall/btree.c`,
@@ -18,7 +18,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C50_PROD_PURIFIER_REV: u32 = 5102;
+pub const P50_PROD_PURIFIER_REV: u32 = 5102;
 
 pub const C50ProdStats = struct {
     subscript_bitcast_lifted: usize = 0,
@@ -592,7 +592,7 @@ pub fn purifyProdReposAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return r.code;
 }
 
-test "Cycle 50 Phase 1: Production GitHub C purifier drives tiny-AES-c and cJSON patterns to literal 0" {
+test "Pass Phase 1: Production GitHub C purifier drives tiny-AES-c and cJSON patterns to literal 0" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub export var SDS_NOINIT: ?*const u8 = null;

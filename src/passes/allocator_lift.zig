@@ -1,4 +1,4 @@
-//! Cycle 35: Zero-libc Heap Ownership & `std.mem.Allocator` Synthesis (`c35_allocator_lift.zig`)
+//! Pass: Zero-libc Heap Ownership & `std.mem.Allocator` Synthesis (`allocator_lift.zig`)
 //!
 //! Upgrades C heap shims (`c2zHeapMalloc`, `c2zHeapCalloc`, `c2zHeapRealloc`, `c2zHeapFree`)
 //! from `if (builtin.link_libc) std.c.malloc(...) else null` to a zero-`libc`, 16-byte-aligned
@@ -584,7 +584,7 @@ pub fn liftHeapAllocators(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return res.code;
 }
 
-test "Cycle 35: liftHeapAllocators synthesizes WithAllocator entrypoints with 0 Audit regressions and idempotence" {
+test "Pass: liftHeapAllocators synthesizes WithAllocator entrypoints with 0 Audit regressions and idempotence" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\fn c2zHeapMalloc(sz: usize) ?*anyopaque {
@@ -642,7 +642,7 @@ test "Cycle 35: liftHeapAllocators synthesizes WithAllocator entrypoints with 0 
     try std.testing.expectEqualStrings(res.code, res2.code);
 }
 
-test "Cycle 35: zero-libc 16-byte-aligned Allocator backend passes leak-free under std.testing.allocator" {
+test "Pass: zero-libc 16-byte-aligned Allocator backend passes leak-free under std.testing.allocator" {
     const gpa = std.testing.allocator;
     const S = struct {
         fn allocWith(a: Allocator, sz: usize) ?*anyopaque {

@@ -42,7 +42,7 @@ zig build test -Doptimize=ReleaseSafe
 
 ## Verified Benchmarks
 
-All figures below are measured on the sealed v66 compiler release against `zig cc -O3`:
+All figures below are measured on the `v0.1.0` compiler release against `zig cc -O3`:
 
 | Suite / Codebase | Scale | Result |
 | --- | --- | --- |
@@ -54,10 +54,10 @@ All figures below are measured on the sealed v66 compiler release against `zig c
 | **Zero-Import WebAssembly** | 70 / 70 Tier-2 C libraries | Instantiates via `WebAssembly.instantiate(bytes, {})` with **0** host imports |
 | **Cross-ISA SIMD Lifting** | 56 SSE/SSE2 intrinsics -> Zig `@Vector` | Bit-exact across `x86_64`, `aarch64`, `riscv64`, and `wasm32-freestanding` (`+simd128`) |
 
-To reproduce the SQLite, Lua, and Zstd differential benchmarks locally (downloads pinned upstream tarballs into `/tmp`):
+To verify upstream one-shot transpilation and `-OReleaseFast` object compilation of SQLite 3.55.0, Lua 5.4.7, and Zstandard 1.5.7 locally (downloads pinned upstream tarballs into `/tmp`):
 
 ```sh
-./bench/run_boss_bench.sh
+./bench/verify_upstream.sh
 ```
 
 ## Known Boundaries

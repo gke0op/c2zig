@@ -1,4 +1,4 @@
-//! Cycle 37: System-C Long Tail (`c37_system_c_tail.zig`)
+//! Pass: System-C Long Tail (`system_c_tail.zig`)
 //!
 //! Covers the four hardest System-C idioms that standard C-to-Zig translation drops or bloats:
 //!   1. **ABI-Sound `packed struct` Bitfield Lifting**:
@@ -628,7 +628,7 @@ pub fn promoteSystemCTail(gpa: Allocator, c_src: []const u8, zig_src_z: [:0]cons
 // Unit Tests
 // ============================================================================
 
-test "Cycle 37: promoteSystemCTail lifts packed bitfields, C11 _Generic, typed #define, and va_list fmt with 0 Audit regressions" {
+test "Pass: promoteSystemCTail lifts packed bitfields, C11 _Generic, typed #define, and va_list fmt with 0 Audit regressions" {
     const gpa = std.testing.allocator;
     const c_src =
         \\#define RING_CAP (1U << 8)
@@ -678,7 +678,7 @@ test "Cycle 37: promoteSystemCTail lifts packed bitfields, C11 _Generic, typed #
     try std.testing.expect(aud1.hasZeroRegressionsVs(aud0));
 }
 
-test "Cycle 37: packed struct(u32) bitfield layout matches System V C LSB-first packing" {
+test "Pass: packed struct(u32) bitfield layout matches System V C LSB-first packing" {
     const PktHeader = packed struct(u32) {
         op: u4,
         flags: u12,

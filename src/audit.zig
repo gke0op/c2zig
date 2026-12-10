@@ -1,10 +1,10 @@
-//! audit_audit.zig — Zero-Dependency Pure-Zig 0.17 `Audit v0` Pattern Auditor
+//! audit.zig — Zero-Dependency Pure-Zig 0.17 Pattern Auditor
 //!
-//! Bit-exact native Zig implementation of `audit_patterns_v0.py` (SHA-256 `47f3a574…`).
+//! Native Zig implementation of the c2zig static pattern auditor (N01–N16).
 //! Audits non-test Zig source lines across all 18 non-native C-transpilation smell categories
 //! (`N01`..`N18`) in microseconds with zero regex libraries and zero subprocesses, and enforces
 //! strict 18-dimensional Pareto dominance (`0` regressions, hard zero-gates on `N01/N02/N11/N12/N17`)
-//! inside the Pure-Zig `c2zig` SOTA AST smelter.
+//! inside the Pure-Zig `c2zig` AST pipeline.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -162,7 +162,7 @@ inline fn atWordBoundary(s: []const u8, pos: usize) bool {
     return prev_w != next_w;
 }
 
-/// Exact implementation of `audit_patterns_v0.py:strip(s)`:
+/// Strip comments and string literals before pattern matching:
 ///   1) `re.sub(r'//[^\n]*', '', s)`
 ///   2) `re.sub(r'"(\\.|[^"\\\n])*"', '""', s)`
 pub fn stripCommentsAndStrings(gpa: Allocator, src: []const u8) ![]u8 {
@@ -241,7 +241,7 @@ fn tryMatchTestHeader(s: []const u8, start_pos: usize) ?usize {
     return null;
 }
 
-/// Exact implementation of `audit_patterns_v0.py:untest(s)`.
+/// Strip `test "..." { ... }` blocks before pattern matching.
 pub fn stripTestBlocks(gpa: Allocator, s: []const u8) ![]u8 {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(gpa);
@@ -524,7 +524,7 @@ pub fn formatJsonAlloc(gpa: Allocator, summary: AuditSummary) ![]u8 {
     return aw.toOwnedSlice();
 }
 
-test "audit_audit exact pattern parity and untest stripping" {
+test "audit exact pattern parity and untest stripping" {
     const gpa = std.testing.allocator;
     const sample =
         \\// comment with c_int and [*c]u8 and @as(i32, 1)

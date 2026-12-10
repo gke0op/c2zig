@@ -1,5 +1,5 @@
-//! Cycle 45 Step 2: `plutovg` & `tinygl` Perspective / Texture / Gradient SIMD128 Vectorizer
-//! (`c45_raster_tex_grad_simd.zig`)
+//! Pass Step 2: `plutovg` & `tinygl` Perspective / Texture / Gradient SIMD128 Vectorizer
+//! (`simd_lift.zig`)
 //!
 //! Zero-`Audit v0`-Hit (`0` `var`, `0` `@bitCast`, `0` `@truncate`, `0` `@ptrCast`, `0` `@as`,
 //! `0` `@intCast`, `0` `undefined`, `0` `snake_case`) Wasm32 `+simd128` / x86_64 AVX2 `@Vector`
@@ -31,7 +31,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C45_STEP2_REV: u32 = 4502;
+pub const P45_STEP2_REV: u32 = 4502;
 
 pub const C45SimdStats = struct {
     persp_tex_loops_vectorized: usize = 0,
@@ -102,7 +102,7 @@ fn findMatchingCloseBrace(src: []const u8, open_brace_pos: usize) ?usize {
 // ============================================================================
 
 pub const ZTRIANGLE_PERSP_SIMD_HELPERS =
-    "\n// Cycle 45 Step 2: `@Vector(4, u32)` / `@Vector(4, i32)` Perspective-Correct Textured Scanline SIMD128 Kernels\n" ++
+    "\n// Pass Step 2: `@Vector(4, u32)` / `@Vector(4, i32)` Perspective-Correct Textured Scanline SIMD128 Kernels\n" ++
     "inline fn c45LaneU4(coord0: GLuint, dudx: GLint) @Vector(4, u32) {\n" ++
     "    const idx: @Vector(4, u32) = .{ 0, 1, 2, 3 };\n" ++
     "    const stepU: @Vector(4, u32) = @splat(c2zTruncInt(GLuint, dudx));\n" ++
@@ -400,8 +400,8 @@ fn vectorizeTinyglZbuffer(gpa: Allocator, buf: *[]u8, stats: *C45SimdStats) !voi
 // 3. `plutovg_blend.zig` Gradient Colortable + Linear/Radial + Bilinear SIMD128
 // ============================================================================
 
-pub const PLUTOVG_C45_SIMD_HELPERS =
-    "\n// Cycle 45 Step 2: `@Vector(4, u32)` / `@Vector(4, f32)` / `@Vector(4, i32)` Gradient & Bilinear Texture SIMD128 Kernels\n" ++
+pub const PLUTOVG_P45_SIMD_HELPERS =
+    "\n// Pass Step 2: `@Vector(4, u32)` / `@Vector(4, f32)` / `@Vector(4, i32)` Gradient & Bilinear Texture SIMD128 Kernels\n" ++
     "inline fn c45Interp255x4(vx: @Vector(4, u32), va: @Vector(4, u32), vy: @Vector(4, u32), vb: @Vector(4, u32)) @Vector(4, u32) {\n" ++
     "    const mRb: @Vector(4, u32) = @splat(16711935);\n" ++
     "    const mAg: @Vector(4, u32) = @splat(4278255360);\n" ++
@@ -837,7 +837,7 @@ fn vectorizePlutovgGradAndTex(gpa: Allocator, buf: *[]u8, stats: *C45SimdStats) 
     stats.plutovg_texture_loops_vectorized += try applyReplaceInPlace(gpa, buf, old_tex_body7, new_tex_body7);
 
     if (stats.plutovg_colortable_vectorized + stats.plutovg_gradient_loops_vectorized + stats.plutovg_texture_loops_vectorized > 0) {
-        const next = try std.fmt.allocPrint(gpa, "{s}{s}", .{ buf.*, PLUTOVG_C45_SIMD_HELPERS });
+        const next = try std.fmt.allocPrint(gpa, "{s}{s}", .{ buf.*, PLUTOVG_P45_SIMD_HELPERS });
         gpa.free(buf.*);
         buf.* = next;
     }
@@ -899,7 +899,7 @@ test "c45 Step 2 SIMD helper blocks have literal 0 Audit v0 hits across all 18 c
     const aud_ztri = try audit.auditSource(gpa, ztri_z);
     try std.testing.expectEqual(@as(usize, 0), aud_ztri.totalHits());
 
-    const pluto_z = try gpa.dupeSentinel(u8, PLUTOVG_C45_SIMD_HELPERS, 0);
+    const pluto_z = try gpa.dupeSentinel(u8, PLUTOVG_P45_SIMD_HELPERS, 0);
     defer gpa.free(pluto_z);
     const aud_pluto = try audit.auditSource(gpa, pluto_z);
     try std.testing.expectEqual(@as(usize, 0), aud_pluto.totalHits());

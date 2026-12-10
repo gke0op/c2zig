@@ -1,5 +1,5 @@
-//! Cycle 48 Step 2: `tinygl` `32x32` & `tinygl_persp_tex_64x64` V8 Wasm SIMD128 Acceleration
-//! (`c48_tinygl_simd_domination.zig`)
+//! Pass Step 2: `tinygl` `32x32` & `tinygl_persp_tex_64x64` V8 Wasm SIMD128 Acceleration
+//! (`simd_vectorize.zig`)
 //!
 //! Zero-`Audit v0`-Hit (`0` `N01..N18` hits, `0` local `var`s) SIMD128 inner-loop upgrades:
 //!   1. `c47SpanSmooth32` -> 4-wide `@Vector(4, i32)` / `@Vector(4, u16)` SIMD128 Gouraud span rasterizer
@@ -14,7 +14,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C48_STEP2_REV: u32 = 4802;
+pub const P48_STEP2_REV: u32 = 4802;
 
 pub const C48Step2Stats = struct {
     smooth32_simd_upgraded: usize = 0,
@@ -470,7 +470,7 @@ pub fn upgradeTinyGlSimdDominationAst(gpa: Allocator, src_z: [:0]const u8) ![:0]
     return r.code;
 }
 
-test "Cycle 48 Step 2: tinygl SIMD128 domination upgrade parses with 0 Audit regressions" {
+test "Pass Step 2: tinygl SIMD128 domination upgrade parses with 0 Audit regressions" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\inline fn c45BlendPacked4() void {

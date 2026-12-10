@@ -1,6 +1,6 @@
-//! Cycle 41: Multi-TU Sibling Engine Unified Zero-Import `.wasm` Linker, Void-Ptr `memcmp` &
+//! Pass: Multi-TU Sibling Engine Unified Zero-Import `.wasm` Linker, Void-Ptr `memcmp` &
 //! Freestanding `setjmp`/`longjmp` Synthesis, Multi-TU Weak-Slot De-Duplication, & Live Cross-TU
-//! WebAssembly Execution Suite (`c41_multi_tu_wasm.zig`).
+//! WebAssembly Execution Suite (`multi_tu_wasm.zig`).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -8,7 +8,7 @@ const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 const c39 = @import("freestanding_rt.zig");
 
-pub const C41_REV: u32 = 41;
+pub const P41_REV: u32 = 41;
 
 pub const C41Stats = struct {
     void_memcmp_lifted: usize = 0,
@@ -365,13 +365,13 @@ pub const MultiTuGroupId = enum {
 
     pub fn suiteExportName(self: MultiTuGroupId) []const u8 {
         return switch (self) {
-            .kissfft => "c41_run_kissfft_suite",
-            .libccd => "c41_run_libccd_suite",
-            .tinygl => "c41_run_tinygl_suite",
-            .plutovg => "c41_run_plutovg_suite",
-            .renderer => "c41_run_renderer_suite",
-            .ik => "c41_run_ik_suite",
-            .libfixmath => "c41_run_libfixmath_suite",
+            .kissfft => "p41_run_kissfft_suite",
+            .libccd => "p41_run_libccd_suite",
+            .tinygl => "p41_run_tinygl_suite",
+            .plutovg => "p41_run_plutovg_suite",
+            .renderer => "p41_run_renderer_suite",
+            .ik => "p41_run_ik_suite",
+            .libfixmath => "p41_run_libfixmath_suite",
         };
     }
 
@@ -497,7 +497,7 @@ fn groupCompanionAndSuiteCode(group: MultiTuGroupId) []const u8 {
         .kissfft =>
         // 2 TUs: kissfft + kissfftr (0 companion symbols needed!)
         SHARED_BUNDLE_ALLOC_GLUE ++
-            \\pub export fn c41_run_kissfft_suite() callconv(.c) i32 {
+            \\pub export fn p41_run_kissfft_suite() callconv(.c) i32 {
             \\    const std = @import("std");
             \\    const r_abi = @import("kissfftr_c_abi.zig");
             \\    const r_core = @import("kissfftr.zig");
@@ -532,7 +532,7 @@ fn groupCompanionAndSuiteCode(group: MultiTuGroupId) []const u8 {
         ,
         .libfixmath =>
         // 3 TUs: libfixmath_fix16 + libfixmath_sqrt + libfixmath_trig (0 companion symbols needed!)
-        \\pub export fn c41_run_libfixmath_suite() callconv(.c) i32 {
+        \\pub export fn p41_run_libfixmath_suite() callconv(.c) i32 {
         \\    const fx16 = @import("libfixmath_fix16_c_abi.zig");
         \\    const fsq = @import("libfixmath_sqrt_c_abi.zig");
         \\    const ftr = @import("libfixmath_trig_c_abi.zig");
@@ -580,7 +580,7 @@ fn groupCompanionAndSuiteCode(group: MultiTuGroupId) []const u8 {
         \\        }
         \\    }
         \\}
-        \\pub export fn c41_run_plutovg_suite() callconv(.c) i32 {
+        \\pub export fn p41_run_plutovg_suite() callconv(.c) i32 {
         \\    const std = @import("std");
         \\    const m_abi = @import("plutovg_matrix_c_abi.zig");
         \\    const s_abi = @import("plutovg_ft_stroker_c_abi.zig");
@@ -710,7 +710,7 @@ fn groupCompanionAndSuiteCode(group: MultiTuGroupId) []const u8 {
         \\    discard[0] = 0;
         \\    return .{ .x = 0.8, .y = 0.4, .z = 0.2, .w = 1.0 };
         \\}
-        \\pub export fn c41_run_renderer_suite() callconv(.c) i32 {
+        \\pub export fn p41_run_renderer_suite() callconv(.c) i32 {
         \\    const c_abi = @import("renderer_camera_c_abi.zig");
         \\    const d_abi = @import("renderer_darray_c_abi.zig");
         \\    const g_abi = @import("renderer_graphics_c_abi.zig");
@@ -980,7 +980,7 @@ fn groupCompanionAndSuiteCode(group: MultiTuGroupId) []const u8 {
             \\    c.v[1] = s.cy;
             \\    c.v[2] = s.cz;
             \\}
-            \\pub export fn c41_run_libccd_suite() callconv(.c) i32 {
+            \\pub export fn p41_run_libccd_suite() callconv(.c) i32 {
             \\    const gjk_abi = @import("libccd_ccd_c_abi.zig");
             \\    const mpr_abi = @import("libccd_mpr_c_abi.zig");
             \\    const mpr_core = @import("libccd_mpr.zig");
@@ -1097,7 +1097,7 @@ fn groupCompanionAndSuiteCode(group: MultiTuGroupId) []const u8 {
             \\pub export fn gl_add_feedback(tok: f32, v1: [*c]tgl_clip_core.GLVertex, v2: [*c]tgl_clip_core.GLVertex, v3: [*c]tgl_clip_core.GLVertex, passthrough: f32) callconv(.c) void {
             \\    c46Inline_gl_add_feedback(tok, v1, v2, v3, passthrough);
             \\}
-            \\pub export fn c41_run_tinygl_suite() callconv(.c) i32 {
+            \\pub export fn p41_run_tinygl_suite() callconv(.c) i32 {
             \\    const std = @import("std");
             \\    const zm_core = @import("tinygl_zmath.zig");
             \\    const mat_core = @import("tinygl_matrix.zig");
@@ -1270,7 +1270,7 @@ fn groupCompanionAndSuiteCode(group: MultiTuGroupId) []const u8 {
         \\    _ = chain_list;
         \\    _ = flags;
         \\}
-        \\pub export fn c41_run_ik_suite() callconv(.c) i32 {
+        \\pub export fn p41_run_ik_suite() callconv(.c) i32 {
         \\    const std = @import("std");
         \\    const f_abi = @import("ik_fabrik_c_abi.zig");
         \\    if (f_abi.ik_solver_FABRIK_type_size() == 0) return -1;
@@ -1352,7 +1352,7 @@ pub fn emitMultiTuBundleSource(
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(gpa);
 
-    try out.appendSlice(gpa, "//! Generated by c41_multi_tu_wasm.zig — Unified Multi-TU Sibling Engine Bundle\n");
+    try out.appendSlice(gpa, "//! Generated by multi_tu_wasm.zig — Unified Multi-TU Sibling Engine Bundle\n");
     try out.appendSlice(gpa, "pub const __c2z_multi_tu_bundle: bool = true;\n");
     try out.appendSlice(gpa, "pub fn __c2z_hasStrongSym(comptime sym: []const u8) bool {\n");
     try out.appendSlice(gpa, "    @setEvalBranchQuota(1000000);\n");
@@ -1474,7 +1474,7 @@ pub fn inspectWasmBinary(wasm_bytes: []const u8, expected_suite_sym: []const u8)
 // Unit Tests
 // ============================================================================
 
-test "Cycle 41: purifyMultiTuWasmAst lifts void-ptr memcmp, freestanding setjmp/longjmp, guards tglWarning, and upgrades weak extvars" {
+test "Pass: purifyMultiTuWasmAst lifts void-ptr memcmp, freestanding setjmp/longjmp, guards tglWarning, and upgrades weak extvars" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\const c2z_c_cc: @import("std").builtin.CallingConvention = .c;
@@ -1534,7 +1534,7 @@ test "Cycle 41: purifyMultiTuWasmAst lifts void-ptr memcmp, freestanding setjmp/
     try std.testing.expect(std.mem.indexOf(u8, shim_out, "__c2z_hasStrongSym(\"ccd_vec3_origin\")") != null);
 }
 
-test "Cycle 41: inspectWasmBinary parses Section 2 (0 imports) and Section 7 (memory + suite export)" {
+test "Pass: inspectWasmBinary parses Section 2 (0 imports) and Section 7 (memory + suite export)" {
     const wasm_sample = "\x00asm\x01\x00\x00\x00" ++
         "\x07\x12\x02" ++
         "\x06memory\x02\x00" ++

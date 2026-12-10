@@ -1,12 +1,12 @@
-//! c2zig.zig — Pure-Zig 0.17 Standalone Transpiler, SOTA AST Smelter, & Audit Gate CLI
+//! c2zig.zig — Pure-Zig 0.17 Standalone Transpiler, SOTA AST Purifier, & Audit Gate CLI
 //!
 //! Subcommands:
 //!   1. `c2zig audit <file_or_dir> [--json <out.json>]`
 //!      Audits a `.zig` file or directory of `.zig` files across all 18 `Audit v0` (`47f3a574…`)
 //!      non-native pattern detectors at native Zig speed (~218 ms for 1,382 files) with zero subprocesses.
 //!
-//!   2. `c2zig smelt --input <in.zig> --output <out.zig> [--full-doc] [--no-hard-zero-gates] [--oracle-tail <t.zig>] [--c-source <ref.c>] [--report <rep.json>]`
-//!      Runs `smelt_sota.zig` (`std.zig.Ast` + `Ast.Render.Fixups` delta-debugging) gated by:
+//!   2. `c2zig purify --input <in.zig> --output <out.zig> [--full-doc] [--no-hard-zero-gates] [--oracle-tail <t.zig>] [--c-source <ref.c>] [--report <rep.json>]`
+//!      Runs `sota_engine.zig` (`std.zig.Ast` + `Ast.Render.Fixups` delta-debugging) gated by:
 //!        - In-RAM `std.zig.Ast.parse` (`~20 us`) & 18-category `Audit v0` Pareto dominance (`0` regressions)
 //!        - Fast warm-cache frontend Sema (`zig build-obj -fno-emit-bin`, `x86_64` + 32-bit `arm` ILP32)
 //!        - Live `ReleaseSafe` C-ABI differential test execution (`zig test -OReleaseSafe -lc`, trapping
@@ -17,7 +17,7 @@
 //!      Runs `c_phase1.zig` (lowering C11/GNU atomics, `typedef`/named C bitfield structs, and nested-loop/DFA `goto`s),
 //!      invokes `zig translate-c -lc` (Aro C frontend), upgrades atomic shims inline to hardware Zig `@atomicLoad` /
 //!      `@atomicStore` / `@atomicRmw` / `@cmpxchgStrong` / `@cmpxchgWeak`, prunes unused libc header bloat via
-//!      `Ast.Render.Fixups.omit_nodes`, strips Aro `arg_x` parameter copies, runs `smelt_sota.zig` + `Engine v50`,
+//!      `Ast.Render.Fixups.omit_nodes`, strips Aro `arg_x` parameter copies, runs `sota_engine.zig` + `Engine v50`,
 //!      optionally upgrades C `([*c]T, usize)` pairs to native Zig `[]T` slices (`--idiomatic-slices`), and verifies
 //!      6-target Linux Sema (+ optional live `ReleaseSafe` C-ABI differential test suite).
 
@@ -28,30 +28,30 @@ const audit = @import("audit.zig");
 const sota = @import("passes/sota_engine.zig");
 const c_phase1 = @import("passes/aro_phase.zig");
 pub const workspace = @import("workspace.zig");
-const c34_ssa = @import("passes/ssa_unframe.zig");
-const c35_alloc = @import("passes/allocator_lift.zig");
-const c36_ub = @import("passes/ub_shield.zig");
-const c37_sys = @import("passes/system_c_tail.zig");
-const c39_free = @import("passes/freestanding_rt.zig");
-const c40_wasm = @import("passes/wasm_totality.zig");
-const c41_mtu = @import("passes/multi_tu_wasm.zig");
-const c42_simd = @import("passes/simd_arena_wasm.zig");
-const c43_memfs = @import("passes/simd_memfs.zig");
-const c44_pure = @import("passes/pure_abi_purifier.zig");
-const c45_sub250 = @import("passes/pure_abi_deep.zig");
-const c45_simd = @import("passes/simd_lift.zig");
-const c46_ctx = @import("passes/context_hoist.zig");
-const c46_tile = @import("passes/tile_zbuf_simd.zig");
-const c47_n1012 = @import("passes/static_extern_elim.zig");
-const c47_tgl = @import("passes/wasm_tile_opt.zig");
-const c48_zero = @import("passes/pure_abi_zero.zig");
-const c48_simd = @import("passes/simd_vectorize.zig");
-const c49_t3zero = @import("passes/multi_tu_purifier.zig");
-const c50_prod = @import("passes/prod_purifier.zig");
-const c53_wild = @import("passes/wild_c_norm.zig");
-const c54_tail = @import("passes/tail_purifier.zig");
-const c61_natural = @import("passes/natural_zig.zig");
-const c49_wasm = @import("passes/wasm_fast_opt.zig");
+const p34_ssa = @import("passes/ssa_unframe.zig");
+const p35_alloc = @import("passes/allocator_lift.zig");
+const p36_ub = @import("passes/ub_shield.zig");
+const p37_sys = @import("passes/system_c_tail.zig");
+const p39_free = @import("passes/freestanding_rt.zig");
+const p40_wasm = @import("passes/wasm_totality.zig");
+const p41_mtu = @import("passes/multi_tu_wasm.zig");
+const p42_simd = @import("passes/simd_arena_wasm.zig");
+const p43_memfs = @import("passes/simd_memfs.zig");
+const p44_pure = @import("passes/pure_abi_purifier.zig");
+const p45_sub250 = @import("passes/pure_abi_deep.zig");
+const p45_simd = @import("passes/simd_lift.zig");
+const p46_ctx = @import("passes/context_hoist.zig");
+const p46_tile = @import("passes/tile_zbuf_simd.zig");
+const p47_n1012 = @import("passes/static_extern_elim.zig");
+const p47_tgl = @import("passes/wasm_tile_opt.zig");
+const p48_zero = @import("passes/pure_abi_zero.zig");
+const p48_simd = @import("passes/simd_vectorize.zig");
+const p49_t3zero = @import("passes/multi_tu_purifier.zig");
+const p50_prod = @import("passes/prod_purifier.zig");
+const p53_wild = @import("passes/wild_c_norm.zig");
+const p54_tail = @import("passes/tail_purifier.zig");
+const p61_natural = @import("passes/natural_zig.zig");
+const p49_wasm = @import("passes/wasm_fast_opt.zig");
 
 const builtin = @import("builtin");
 
@@ -990,7 +990,7 @@ fn formatInlineC2zBuiltinCall(a: Allocator, tree: *const Ast, callee: []const u8
 }
 
 fn formatInlineSseExternReplacement(fn_name: []const u8) ?[]const u8 {
-    return c54_tail.lookupSseVectorInlineReplacement(fn_name);
+    return p54_tail.lookupSseVectorInlineReplacement(fn_name);
 }
 
 const VecAliasSpec = struct {
@@ -11779,7 +11779,7 @@ fn isProvenNonNegativeExpr(
 }
 
 // ============================================================================
-// Cycle 5 Pass 5A: C89 Split `var x: T = undefined; ... x = init;` Folding
+// Pass Pass 5A: C89 Split `var x: T = undefined; ... x = init;` Folding
 // ============================================================================
 
 fn stmtEndWithSemicolon(tree: *const Ast, stmt_n: Ast.Node.Index) usize {
@@ -12580,7 +12580,7 @@ fn foldSplitUndefinedDecls(gpa: Allocator, src_z: [:0]const u8, rt: ?*GateRuntim
 }
 
 // ============================================================================
-// Cycle 5 Pass 5B: Peer-Typed `@as(IntT, lit)`, Narrowing Triples & `toBytes`
+// Pass Pass 5B: Peer-Typed `@as(IntT, lit)`, Narrowing Triples & `toBytes`
 // ============================================================================
 
 fn isScalarIntTypeName(ts: []const u8) bool {
@@ -14033,7 +14033,7 @@ fn cleanTypedLiteralsAndNarrowingTriples(gpa: Allocator, src_z: [:0]const u8, rt
 }
 
 // ============================================================================
-// Cycle 6 Pass 6B.2 & 6D: Aro Narrowing `ref` Blocks, `for (0..bound) |i|`, & Safe `+%= 1`
+// Pass Pass 6B.2 & 6D: Aro Narrowing `ref` Blocks, `for (0..bound) |i|`, & Safe `+%= 1`
 // ============================================================================
 
 fn isPureSideEffectFreeLvalueChain(tree: *const Ast, raw_n: Ast.Node.Index) bool {
@@ -18102,7 +18102,7 @@ fn cleanProvenSafeWrappingOps(gpa: Allocator, src_z: [:0]const u8, rt: ?*GateRun
                 }
             }
         }
-        // Cycle 11 Track 2.3 Sound Non-Crypto `N15` Peeling (preserving LP64 `u32 < usize` & all `896` crypto mixers!):
+        // Pass Track 2.3 Sound Non-Crypto `N15` Peeling (preserving LP64 `u32 < usize` & all `896` crypto mixers!):
         {
             // (A) Wider `u64` `const` bindings over `u32` operands, `{0, 1}` carry/borrow, & literals `<= 0xffff_ffff` (`kokke_tiny_bignum_c:118, 133-135, 159, 184`)
             var u64_32bit_vars: std.StringHashMapUnmanaged(bool) = .empty; // value = true if proven `>= 0x1_0000_0000` (`tmp1`), false if `<= 0x1_0000_0000` (`tmp2`, `carry`, `borrow`)
@@ -19579,13 +19579,13 @@ pub fn runAuditCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !void {
     var out_buf: [4096]u8 = undefined;
     var stdout_w = std.Io.File.stdout().writer(io, &out_buf);
     try stdout_w.interface.print(
-        "c2zig audit_audit: files={d} code_lines={d} total_hits={d} hard_gates={} elapsed_ms={d:.2}\n{s}",
+        "c2zig audit: files={d} code_lines={d} total_hits={d} hard_gates={} elapsed_ms={d:.2}\n{s}",
         .{ total.files, total.code_lines, total.totalHits(), total.passesHardZeroGates(), dt_ms, json_txt },
     );
     try stdout_w.interface.flush();
 }
 
-pub fn runSmeltCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !void {
+pub fn runPurifyCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !void {
     var input_path: []const u8 = "";
     var output_path: []const u8 = "";
     var core_out_path: []const u8 = "";
@@ -19593,7 +19593,7 @@ pub fn runSmeltCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !void {
     var ext_oracle_tail_path: []const u8 = "";
     var c_source_path: []const u8 = "";
     var zig_bin: []const u8 = resolveDefaultZigBin();
-    var work_dir: []const u8 = "/var/tmp/c2zig_pure_smelt_work";
+    var work_dir: []const u8 = "/var/tmp/c2zig_pure_purify_work";
     var explicit_local_cache: ?[]const u8 = null;
     var global_cache_dir: []const u8 = resolveDefaultGlobalCache();
     var lock_path: []const u8 = "/var/tmp/c2zig_pure_zig.lock";
@@ -19696,7 +19696,7 @@ pub fn runSmeltCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !void {
     };
     defer rt.deinit();
 
-    var rep = try sota.smeltSourceSota(
+    var rep = try sota.purifySourceSota(
         gpa,
         core_z,
         .{
@@ -45507,7 +45507,7 @@ fn cleanCycle19GeneralPurityIdioms(
 }
 
 // ============================================================================
-// Cycle 20: Genuine Idiomatic AST/SSA Purity Passes
+// Pass: Genuine Idiomatic AST/SSA Purity Passes
 //   - Pass 1: .c-private [beg, end) sentinel-slice + usize cursor promotion,
 //             post-SSA --idiomatic-slices pure (ptr, len) slice promotion, and
 //             internal opaque fixed-window byte-cursor slice narrowing.
@@ -48901,7 +48901,7 @@ fn cleanCycle20GeneralPurityIdioms(
 }
 
 // ============================================================================
-// Cycle 21: Structural C-ABI Floor Convergence
+// Pass: Structural C-ABI Floor Convergence
 //   - Scoped heap boxing (`create`/`defer destroy`) for address-pinned local
 //     anonymous scratch structs whose fields escape to C callbacks or `extern fn`
 //     out-parameters, converging function-local `N10` (`var`) hits to `0` across
@@ -49042,7 +49042,7 @@ fn cleanCycle21GeneralPurityIdioms(
 
 
 // ============================================================================
-// Cycle 22: Soundness, Builtin/SIMD Normalization, Wasm32 Subscripts & Large-TU
+// Pass: Soundness, Builtin/SIMD Normalization, Wasm32 Subscripts & Large-TU
 // ============================================================================
 
 fn c22FixSseEpi32WrappingDecls(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
@@ -49920,7 +49920,7 @@ fn mirrorAndNormalizeHeaderTree(gpa: Allocator, io: std.Io, src_dir: []const u8,
                     std.mem.indexOf(u8, bytes, "[] = {") != null or
                     std.mem.indexOf(u8, bytes, "assert(!") != null;
                 if (needs_c53) {
-                    const norm_h = try c53_wild.normalizeWildCForAro(gpa, bytes);
+                    const norm_h = try p53_wild.normalizeWildCForAro(gpa, bytes);
                     defer gpa.free(norm_h);
                     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = dp, .data = norm_h });
                 } else {
@@ -50371,7 +50371,7 @@ fn preparePostPhase1AroInputs(
     return .{ .norm_c_bytes = try out.toOwnedSlice(gpa), .c2z_inc_dir = inc_dir, .stdatomic_isystem_dir = stdatomic_dir };
 }
 
-/// Cycle 23 Target 2: Parse `:line:col: error:` diagnostics from `zig build-obj` in <= 4 passes,
+/// Pass Target 2: Parse `:line:col: error:` diagnostics from `zig build-obj` in <= 4 passes,
 /// repairing `@ptrCast discards const qualifier` via `@constCast` (0 demotions!) and batch-demoting/pruning
 /// all remaining broken functions/decls per pass instead of O(N) 1-by-1 Sema bisection!
 fn c23RepairPrunedSemaDiagnostics(
@@ -50394,7 +50394,7 @@ fn c23RepairPrunedSemaDiagnostics(
     var changed_any = false;
     var pass: usize = 0;
     while (pass < 10) : (pass += 1) {
-        const probe_path = try std.fmt.allocPrint(gpa, "{s}/c23_diag_probe_{d}.zig", .{ work_dir, pass });
+        const probe_path = try std.fmt.allocPrint(gpa, "{s}/p23_diag_probe_{d}.zig", .{ work_dir, pass });
         defer gpa.free(probe_path);
         const full_src = try std.fmt.allocPrint(gpa, "{s}\n{s}\n", .{ pruned.code, DECL_SEMA_FOOTER });
         defer gpa.free(full_src);
@@ -50440,7 +50440,7 @@ fn c23RepairPrunedSemaDiagnostics(
             const em_pos = std.mem.indexOf(u8, err_line, err_marker) orelse continue;
             const prefix = err_line[0..em_pos];
             const msg = err_line[em_pos + err_marker.len ..];
-            if (std.mem.indexOf(u8, prefix, "c23_diag_probe_") == null) continue;
+            if (std.mem.indexOf(u8, prefix, "p23_diag_probe_") == null) continue;
             const c2 = std.mem.lastIndexOfScalar(u8, prefix, ':') orelse continue;
             const c1 = std.mem.lastIndexOfScalar(u8, prefix[0..c2], ':') orelse continue;
             const lno = std.fmt.parseInt(usize, prefix[c1 + 1 .. c2], 10) catch continue;
@@ -50585,7 +50585,7 @@ fn c23RepairPrunedSemaDiagnostics(
     return changed_any;
 }
 
-/// Cycle 23 Target 4A: Fix LP64 vs 32-bit `wasm32` width assumptions (`isize`/`usize`/`c_long` vs `i64`/`u64`/`u32`)
+/// Pass Target 4A: Fix LP64 vs 32-bit `wasm32` width assumptions (`isize`/`usize`/`c_long` vs `i64`/`u64`/`u32`)
 /// across `@bitCast(@as(isize|c_long, ...))`, `c2zBitCastInt(u64, @as(isize, ...))`, `return <u32>` in `isize` fns,
 /// and `const x: usize = <u64_expr>;`!
 fn c23FixWasm32WidthAssumptions(gpa: Allocator, raw_src_z: [:0]const u8, rt: ?*GateRuntime) ![:0]u8 {
@@ -51268,7 +51268,7 @@ fn c23FixWasm32WidthAssumptions(gpa: Allocator, raw_src_z: [:0]const u8, rt: ?*G
     return gpa.dupeSentinel(u8, src_z, 0);
 }
 
-/// Cycle 23 Target 4B: Wrap `@import("std").c.{malloc,calloc,realloc,free,abort}` and `@import("std").heap.c_allocator`
+/// Pass Target 4B: Wrap `@import("std").c.{malloc,calloc,realloc,free,abort}` and `@import("std").heap.c_allocator`
 /// behind `if (@import("builtin").link_libc)` pure-Zig helpers with 0 `extern` (`N12 == 0`) and 0 Audit hits!
 fn c23LowerFreestandingLibcShims(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     const has_stdc = std.mem.indexOf(u8, src_z, "@import(\"std\").c.") != null;
@@ -55426,7 +55426,7 @@ fn c24EliminateTier2IntTruncBitCasts(gpa: Allocator, src_z: [:0]const u8) ![:0]u
     return gpa.dupeSentinel(u8, src_z, 0);
 }
 
-/// Cycle 25 Per-Declaration Sema Fallback:
+/// Pass Per-Declaration Sema Fallback:
 /// Validates `cand_src` via `rt.verifySixTargetsSema`. If whole-file Sema fails on 1..K functions,
 /// runs a diagnostic `zig build-obj -fno-emit-bin` probe, reverts ONLY the failing root declarations
 /// back to their exact source slice in `base_src` (up to 2 passes), and preserves all passing functions!
@@ -55486,7 +55486,7 @@ fn c25VerifyOrPruneFailingFns(gpa: Allocator, rt: *GateRuntime, base_src: [:0]co
         noteBestEffortErr(env_map.put("ZIG_LOCAL_CACHE_DIR", rt.local_cache_dir));
 
         rt.seq += 1;
-        const probe_p = try std.fmt.allocPrint(a, "{s}/c25_fb_probe_{d}.zig", .{ rt.work_dir, rt.seq });
+        const probe_p = try std.fmt.allocPrint(a, "{s}/p25_fb_probe_{d}.zig", .{ rt.work_dir, rt.seq });
         const footer = if (rt.use_decl_sema_footer) DECL_SEMA_FOOTER else "comptime { _ = @This(); }";
         const full_p = try std.fmt.allocPrint(a, "{s}\n{s}\n", .{ cur_cand, footer });
         try std.Io.Dir.cwd().writeFile(rt.io, .{ .sub_path = probe_p, .data = full_p });
@@ -55519,7 +55519,7 @@ fn c25VerifyOrPruneFailingFns(gpa: Allocator, rt: *GateRuntime, base_src: [:0]co
 
             var lit = std.mem.splitScalar(u8, res.stderr, '\n');
             while (lit.next()) |eline| {
-                if (std.mem.indexOf(u8, eline, "c25_fb_probe_") == null) continue;
+                if (std.mem.indexOf(u8, eline, "p25_fb_probe_") == null) continue;
                 const pfx = if (std.mem.indexOf(u8, eline, ": error: ")) |ep|
                     eline[0..ep]
                 else if (std.mem.indexOf(u8, eline, ": note: ")) |np|
@@ -60849,7 +60849,7 @@ fn c26VerifyWasm32FreestandingOrPruneFns(gpa: Allocator, rt: *GateRuntime, safe_
         noteBestEffortErr(env_map.put("ZIG_LOCAL_CACHE_DIR", rt.local_cache_dir));
 
         rt.seq += 1;
-        const probe_p = try std.fmt.allocPrint(a, "{s}/c26_w32_probe_{d}.zig", .{ rt.work_dir, rt.seq });
+        const probe_p = try std.fmt.allocPrint(a, "{s}/p26_w32_probe_{d}.zig", .{ rt.work_dir, rt.seq });
         const full_p = try std.fmt.allocPrint(a, "{s}\n{s}\n", .{ cur_cand, DECL_SEMA_FOOTER });
         try std.Io.Dir.cwd().writeFile(rt.io, .{ .sub_path = probe_p, .data = full_p });
         defer noteBestEffortErr(std.Io.Dir.cwd().deleteFile(rt.io, probe_p));
@@ -60913,7 +60913,7 @@ fn c26VerifyWasm32FreestandingOrPruneFns(gpa: Allocator, rt: *GateRuntime, safe_
 
         var lit = std.mem.splitScalar(u8, res.stderr, '\n');
         while (lit.next()) |eline| {
-            if (std.mem.indexOf(u8, eline, "c26_w32_probe_") == null) continue;
+            if (std.mem.indexOf(u8, eline, "p26_w32_probe_") == null) continue;
             const pfx = if (std.mem.indexOf(u8, eline, ": error: ")) |ep|
                 eline[0..ep]
             else if (std.mem.indexOf(u8, eline, ": note: ")) |np|
@@ -61021,9 +61021,9 @@ fn runPhase5PolishBlockWithStructs(
         gpa.free(cur);
         cur = w32_l;
         if (enable_c18) {
-            const c19_l = try c19LowerAllRemainingWrappingOps(gpa, cur, rt);
+            const p19_l = try c19LowerAllRemainingWrappingOps(gpa, cur, rt);
             gpa.free(cur);
-            cur = c19_l;
+            cur = p19_l;
         }
         return cur;
     }
@@ -61120,10 +61120,10 @@ fn runPhase5PolishBlockWithStructs(
     }
     {
         const c11clean = try cleanCycle11StructuralAndCodegenIdioms(gpa, cur, rt);
-        const c11_changed = !std.mem.eql(u8, c11clean, cur);
+        const p11_changed = !std.mem.eql(u8, c11clean, cur);
         gpa.free(cur);
         cur = c11clean;
-        if (c11_changed) {
+        if (p11_changed) {
             const wclean_post = try cleanProvenSafeWrappingOps(gpa, cur, rt);
             gpa.free(cur);
             cur = wclean_post;
@@ -61131,10 +61131,10 @@ fn runPhase5PolishBlockWithStructs(
     }
     {
         const c12clean = try cleanCycle12StructuralAndCodegenIdioms(gpa, cur, rt);
-        const c12_changed = !std.mem.eql(u8, c12clean, cur);
+        const p12_changed = !std.mem.eql(u8, c12clean, cur);
         gpa.free(cur);
         cur = c12clean;
-        if (c12_changed) {
+        if (p12_changed) {
             const wclean_post2 = try cleanProvenSafeWrappingOps(gpa, cur, rt);
             gpa.free(cur);
             cur = wclean_post2;
@@ -61157,13 +61157,13 @@ fn runPhase5PolishBlockWithStructs(
     }
     {
         const c16clean = try cleanCycle16StructuralAndCodegenIdioms(gpa, cur, rt);
-        const c16_changed = !std.mem.eql(u8, c16clean, cur);
+        const p16_changed = !std.mem.eql(u8, c16clean, cur);
         gpa.free(cur);
         cur = c16clean;
-        if (c16_changed) {
-            const c15_post = try cleanCycle15StructuralAndCodegenIdioms(gpa, cur, rt);
+        if (p16_changed) {
+            const p15_post = try cleanCycle15StructuralAndCodegenIdioms(gpa, cur, rt);
             gpa.free(cur);
-            cur = c15_post;
+            cur = p15_post;
         }
     }
     {
@@ -61219,9 +61219,9 @@ fn runPhase5PolishBlockWithStructs(
         gpa.free(cur);
         cur = c21;
     } else if (enable_c18) {
-        const c19_w = try c19LowerAllRemainingWrappingOps(gpa, cur, rt);
+        const p19_w = try c19LowerAllRemainingWrappingOps(gpa, cur, rt);
         gpa.free(cur);
-        cur = c19_w;
+        cur = p19_w;
     }
     return cur;
 }
@@ -61310,10 +61310,10 @@ fn runPhase5DeterministicTailWithStructs(
     }
     {
         const c11clean = try cleanCycle11StructuralAndCodegenIdioms(gpa, cur, rt);
-        const c11_changed = !std.mem.eql(u8, c11clean, cur);
+        const p11_changed = !std.mem.eql(u8, c11clean, cur);
         gpa.free(cur);
         cur = c11clean;
-        if (c11_changed) {
+        if (p11_changed) {
             const wclean_post = try cleanProvenSafeWrappingOps(gpa, cur, rt);
             gpa.free(cur);
             cur = wclean_post;
@@ -61321,10 +61321,10 @@ fn runPhase5DeterministicTailWithStructs(
     }
     {
         const c12clean = try cleanCycle12StructuralAndCodegenIdioms(gpa, cur, rt);
-        const c12_changed = !std.mem.eql(u8, c12clean, cur);
+        const p12_changed = !std.mem.eql(u8, c12clean, cur);
         gpa.free(cur);
         cur = c12clean;
-        if (c12_changed) {
+        if (p12_changed) {
             const wclean_post2 = try cleanProvenSafeWrappingOps(gpa, cur, rt);
             gpa.free(cur);
             cur = wclean_post2;
@@ -61347,13 +61347,13 @@ fn runPhase5DeterministicTailWithStructs(
     }
     {
         const c16clean = try cleanCycle16StructuralAndCodegenIdioms(gpa, cur, rt);
-        const c16_changed = !std.mem.eql(u8, c16clean, cur);
+        const p16_changed = !std.mem.eql(u8, c16clean, cur);
         gpa.free(cur);
         cur = c16clean;
-        if (c16_changed) {
-            const c15_post = try cleanCycle15StructuralAndCodegenIdioms(gpa, cur, rt);
+        if (p16_changed) {
+            const p15_post = try cleanCycle15StructuralAndCodegenIdioms(gpa, cur, rt);
             gpa.free(cur);
-            cur = c15_post;
+            cur = p15_post;
         }
     }
     {
@@ -61409,9 +61409,9 @@ fn runPhase5DeterministicTailWithStructs(
         gpa.free(cur);
         cur = c21;
     } else {
-        const c19_w = try c19LowerAllRemainingWrappingOps(gpa, cur, rt);
+        const p19_w = try c19LowerAllRemainingWrappingOps(gpa, cur, rt);
         gpa.free(cur);
-        cur = c19_w;
+        cur = p19_w;
     }
     return cur;
 }
@@ -61703,7 +61703,7 @@ fn collectCStaticFnNamesFromRawC(gpa: Allocator, raw_c: []const u8) ![][]const u
 
 
 // ============================================================================
-// Cycle 29 Track 1 & Track 2 Passes:
+// Pass Track 1 & Track 2 Passes:
 //   - c29CanonicalizeTier2FixedCIntsAndDunders
 //   - c29PromoteExportedSingleItemPtrsAndHoistStackWs
 //   - c29EmitPureZigAbiAndOptionalCShim (`--pure-zig-abi` + `--c-abi-shim-out`)
@@ -62952,7 +62952,7 @@ fn c29HoistRemainingWsViaStackHelper(gpa: Allocator, src_z: [:0]const u8) ![:0]u
     return cur;
 }
 
-const c30_passes = @import("passes/pointer_lift.zig");
+const p30_passes = @import("passes/pointer_lift.zig");
 
 const C29PureZigAbiOut = struct {
     core_code: [:0]u8,
@@ -62981,7 +62981,7 @@ fn c29VerifyDualTargetSema(gpa: Allocator, opt_rt: ?*GateRuntime, src_z: [:0]con
     noteBestEffortErr(env_map.put("ZIG_LOCAL_CACHE_DIR", rt.local_cache_dir));
 
     rt.seq += 1;
-    const probe_p = try std.fmt.allocPrint(a, "{s}/c29_w32_pure_{d}.zig", .{ rt.work_dir, rt.seq });
+    const probe_p = try std.fmt.allocPrint(a, "{s}/p29_w32_pure_{d}.zig", .{ rt.work_dir, rt.seq });
     const full_p = try std.fmt.allocPrint(a, "{s}\n{s}\n", .{ src_z, DECL_SEMA_FOOTER });
     try std.Io.Dir.cwd().writeFile(rt.io, .{ .sub_path = probe_p, .data = full_p });
     defer noteBestEffortErr(std.Io.Dir.cwd().deleteFile(rt.io, probe_p));
@@ -62997,7 +62997,7 @@ fn c29VerifyDualTargetSema(gpa: Allocator, opt_rt: ?*GateRuntime, src_z: [:0]con
         else => false,
     };
     if (w32_ok) return true;
-    // Cycle 50: When a real-world C TU uses variadic libc (`...`, `va_list`, `VaList`),
+    // Pass: When a real-world C TU uses variadic libc (`...`, `va_list`, `VaList`),
     // `wasm32-freestanding` rejects the baseline TU itself. Since `verifySixTargetsSema` already
     // passed above, allow Pure-ABI purification to proceed cleanly on native targets.
     if (std.mem.indexOf(u8, src_z, "...)") != null or
@@ -63026,12 +63026,12 @@ fn c29VerifyShimCompiles(gpa: Allocator, opt_rt: ?*GateRuntime, core_src: [:0]co
     noteBestEffortErr(env_map.put("ZIG_LOCAL_CACHE_DIR", rt.local_cache_dir));
 
     rt.seq += 1;
-    const sub_dir = try std.fmt.allocPrint(a, "{s}/c29_shim_chk_{d}", .{ rt.work_dir, rt.seq });
+    const sub_dir = try std.fmt.allocPrint(a, "{s}/p29_shim_chk_{d}", .{ rt.work_dir, rt.seq });
     noteBestEffortErr(std.Io.Dir.cwd().createDirPath(rt.io, sub_dir));
     defer noteBestEffortErr(std.Io.Dir.cwd().deleteTree(rt.io, sub_dir));
 
     const core_p = try std.fmt.allocPrint(a, "{s}/{s}", .{ sub_dir, core_filename });
-    const shim_p = try std.fmt.allocPrint(a, "{s}/c29_shim_entry.zig", .{sub_dir});
+    const shim_p = try std.fmt.allocPrint(a, "{s}/p29_shim_entry.zig", .{sub_dir});
     try std.Io.Dir.cwd().writeFile(rt.io, .{ .sub_path = core_p, .data = core_src });
     try std.Io.Dir.cwd().writeFile(rt.io, .{ .sub_path = shim_p, .data = shim_src });
 
@@ -63097,7 +63097,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
 
     const unhoisted_raw = try c29UnhoistStackWsForPureAbi(gpa, c_abi_src);
     defer gpa.free(unhoisted_raw);
-    const unhoisted_in = try c30_passes.upgradeC2zHelperPubVisibility(gpa, unhoisted_raw);
+    const unhoisted_in = try p30_passes.upgradeC2zHelperPubVisibility(gpa, unhoisted_raw);
     defer gpa.free(unhoisted_in);
     const eff_c_abi: [:0]const u8 = unhoisted_in;
     var t0 = try Ast.parse(a, eff_c_abi, .{ .mode = .zig });
@@ -63108,7 +63108,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
         };
     }
 
-    // Cycle 52 (Attack Surface A): Probe wasm32-freestanding once on the unmodified baseline TU.
+    // Pass (Attack Surface A): Probe wasm32-freestanding once on the unmodified baseline TU.
     // If the baseline C TU itself cannot compile for freestanding wasm32 (e.g. 64-bit POSIX/FILE*/setjmp),
     // gate subsequent Pure-ABI purification passes on native Sema rather than silently rolling them all back.
     if (opt_rt) |rt_probe| {
@@ -63119,7 +63119,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
             noteBestEffortErr(env_p.put("ZIG_GLOBAL_CACHE_DIR", rt_probe.global_cache_dir));
             noteBestEffortErr(env_p.put("ZIG_LOCAL_CACHE_DIR", rt_probe.local_cache_dir));
             rt_probe.seq += 1;
-            const base_p = try std.fmt.allocPrint(a, "{s}/c52_w32_base_{d}.zig", .{ rt_probe.work_dir, rt_probe.seq });
+            const base_p = try std.fmt.allocPrint(a, "{s}/p52_w32_base_{d}.zig", .{ rt_probe.work_dir, rt_probe.seq });
             const full_b = try std.fmt.allocPrint(a, "{s}\n{s}\n", .{ eff_c_abi, DECL_SEMA_FOOTER });
             try std.Io.Dir.cwd().writeFile(rt_probe.io, .{ .sub_path = base_p, .data = full_b });
             defer noteBestEffortErr(std.Io.Dir.cwd().deleteFile(rt_probe.io, base_p));
@@ -63464,7 +63464,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
                 step1_core = cand1;
             } else {
                 gpa.free(cand1);
-                // Cycle 52 Step 1b: Even when export-strip/rename fails (e.g. exported C callbacks in lodepng),
+                // Pass Step 1b: Even when export-strip/rename fails (e.g. exported C callbacks in lodepng),
                 // hoist local vars and polish pure-Zig smells on `step1_core` instead of returning raw baseline.
                 const fb_lv0 = try c31HoistWithPerFnFallback(gpa, opt_rt, step1_core);
                 const fb_pol0 = try c31PolishPureAbiSmells(gpa, fb_lv0, opt_rt);
@@ -63479,7 +63479,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
     }
 
     // Step 1B: Bind remaining `extern fn`s via `c2zExtSym`/`@extern` (`N17 -> 0`) and strip internal `callconv(.c)`
-    var cur_core: [:0]u8 = try c30_passes.bindPureAbiExternSymsAndStripInternalCC(gpa, step1_core, @ptrCast(opt_rt), c30VerifyDualSemaBridge);
+    var cur_core: [:0]u8 = try p30_passes.bindPureAbiExternSymsAndStripInternalCC(gpa, step1_core, @ptrCast(opt_rt), c30VerifyDualSemaBridge);
     var sl_upg_count: usize = 0;
     if (cur_core.len <= 220_000) {
         const pre_sl_hits = (try audit.auditSource(gpa, cur_core)).totalHits();
@@ -63875,7 +63875,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
                     }
                 }
                 if (try renderSpanEditSlice(gpa, a, cur_core, disj_d3.items)) |cand3_raw| {
-                    const cand3 = try c30_passes.cleanAllRemainingPureCPtrs(gpa, cand3_raw);
+                    const cand3 = try p30_passes.cleanAllRemainingPureCPtrs(gpa, cand3_raw);
                     gpa.free(cand3_raw);
                     if (try c29VerifyDualTargetSema(gpa, opt_rt, cand3)) {
                         structs_demoted = cand3_demoted_cnt;
@@ -63969,7 +63969,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
                                         }
                                     }
                                     const raw_c = (try renderSpanEditSlice(gpa_x, a_x, cur_x, disj_x.items)) orelse return null;
-                                    const cln_c = try c30_passes.cleanAllRemainingPureCPtrs(gpa_x, raw_c);
+                                    const cln_c = try p30_passes.cleanAllRemainingPureCPtrs(gpa_x, raw_c);
                                     gpa_x.free(raw_c);
                                     if (try c29VerifyDualTargetSema(gpa_x, opt_rt_x, cln_c)) {
                                         out_demoted.* = dem_n;
@@ -64084,7 +64084,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
             gpa.free(p4_h2);
         }
 
-        const p4_cc = try c30_passes.deduplicateCallbackFnPtrsAndCastHelpers(gpa, cur_core);
+        const p4_cc = try p30_passes.deduplicateCallbackFnPtrsAndCastHelpers(gpa, cur_core);
         if (!std.mem.eql(u8, p4_cc, cur_core) and (try c29VerifyDualTargetSema(gpa, opt_rt, p4_cc))) {
             gpa.free(cur_core);
             cur_core = p4_cc;
@@ -64551,7 +64551,7 @@ fn c29EmitPureZigAbiAndOptionalCShim(
         }
         gpa.free(mid_core);
     }
-    // Cycle 52 (Attack Surface A): Try hoisting + polishing `step1_core` (preserving original C-ABI signatures)
+    // Pass (Attack Surface A): Try hoisting + polishing `step1_core` (preserving original C-ABI signatures)
     // before falling back to unpolished raw `step1_core`.
     {
         const s1_lv = try c31HoistWithPerFnFallback(gpa, opt_rt, step1_core);
@@ -64836,11 +64836,11 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
     if (!std.mem.eql(u8, extra_inc_dir, input_dir)) try search_dirs.append(gpa, extra_inc_dir);
     for (cli_inc_dirs.items) |cid| try search_dirs.append(gpa, cid);
 
-    const c53_pre_c = if (oracle_tail_path.len == 0) try c53_wild.normalizeWildCForAro(gpa, raw_c) else try gpa.dupe(u8, raw_c);
-    defer gpa.free(c53_pre_c);
-    const c24_pre_c = if (oracle_tail_path.len == 0) try c24NormalizePrePhase1C(gpa, c53_pre_c) else try gpa.dupe(u8, c53_pre_c);
-    defer gpa.free(c24_pre_c);
-    const p1 = try c_phase1.normalizeCForAro(gpa, c24_pre_c);
+    const p53_pre_c = if (oracle_tail_path.len == 0) try p53_wild.normalizeWildCForAro(gpa, raw_c) else try gpa.dupe(u8, raw_c);
+    defer gpa.free(p53_pre_c);
+    const p24_pre_c = if (oracle_tail_path.len == 0) try c24NormalizePrePhase1C(gpa, p53_pre_c) else try gpa.dupe(u8, p53_pre_c);
+    defer gpa.free(p24_pre_c);
+    const p1 = try c_phase1.normalizeCForAro(gpa, p24_pre_c);
     const aro_prep = try preparePostPhase1AroInputs(gpa, io, work_dir, p1.normalized_c, search_dirs.items);
     defer gpa.free(aro_prep.norm_c_bytes);
     defer gpa.free(aro_prep.c2z_inc_dir);
@@ -64882,15 +64882,15 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
     if (!tc_ok) {
         gpa.free(tc_res.stdout);
         gpa.free(tc_res.stderr);
-        // Cycle 62: Try c53_pre_c (preserving Pass 6/7 VM-goto + Mega-TU bitfield widening)
+        // Pass: Try p53_pre_c (preserving Pass 6/7 VM-goto + Mega-TU bitfield widening)
         // before falling back to raw input_c when c24/c_phase1 fails to parse.
-        const aro_c53 = try preparePostPhase1AroInputs(gpa, io, work_dir, c53_pre_c, search_dirs.items);
+        const aro_c53 = try preparePostPhase1AroInputs(gpa, io, work_dir, p53_pre_c, search_dirs.items);
         defer gpa.free(aro_c53.norm_c_bytes);
         defer gpa.free(aro_c53.c2z_inc_dir);
         defer if (aro_c53.stdatomic_isystem_dir) |sd53| gpa.free(sd53);
-        const c53_c_path = try std.fmt.allocPrint(gpa, "{s}/c53_norm.c", .{work_dir});
-        defer gpa.free(c53_c_path);
-        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = c53_c_path, .data = aro_c53.norm_c_bytes });
+        const p53_c_path = try std.fmt.allocPrint(gpa, "{s}/p53_norm.c", .{work_dir});
+        defer gpa.free(p53_c_path);
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = p53_c_path, .data = aro_c53.norm_c_bytes });
         var tc_argv_c53: std.ArrayListUnmanaged([]const u8) = .empty;
         defer tc_argv_c53.deinit(gpa);
         try tc_argv_c53.appendSlice(gpa, &.{ zig_bin, "translate-c", "-lc" });
@@ -64902,10 +64902,10 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
         for (cli_inc_dirs.items) |cid| try tc_argv_c53.appendSlice(gpa, &.{ "-I", cid });
         for (cli_defines.items) |cdef| try tc_argv_c53.appendSlice(gpa, &.{ "-D", cdef });
         for (cli_undefs.items) |cund| try tc_argv_c53.appendSlice(gpa, &.{ "-U", cund });
-        try tc_argv_c53.appendSlice(gpa, &.{ "-target", target_triple, c53_c_path });
+        try tc_argv_c53.appendSlice(gpa, &.{ "-target", target_triple, p53_c_path });
         tc_res = try runTranslateC(gpa, io, tc_argv_c53.items, &env_map, work_dir);
-        const tc_c53_ok = tc_res.ok;
-        if (!tc_c53_ok) {
+        const tc_p53_ok = tc_res.ok;
+        if (!tc_p53_ok) {
             gpa.free(tc_res.stdout);
             gpa.free(tc_res.stderr);
             var tc_argv2: std.ArrayListUnmanaged([]const u8) = .empty;
@@ -64943,7 +64943,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
         .c_private_structs = try gpa.alloc([]const u8, 0),
     } else try pruneAndUpgradeTranslateCAstOpts(gpa, raw_tc_z, !idiomatic_slices);
     if (!is_mega_raw) {
-        const pre_fix = try c54_tail.applyUniversalTranslateCFixes(gpa, pruned.code);
+        const pre_fix = try p54_tail.applyUniversalTranslateCFixes(gpa, pruned.code);
         if (!std.mem.eql(u8, pre_fix, pruned.code)) {
             gpa.free(pruned.code);
             pruned.code = pre_fix;
@@ -65209,12 +65209,12 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
     var ckpt_pre_rep2: [:0]u8 = undefined;
     var want_rep2 = false;
 
-    // Cycle 17 Track 1: End-to-End RAM Speculative Fusion (`[Rep1_RAM -> P4b+P5a_RAM -> Rep2+P5b_RAM]`)
+    // Pass Track 1: End-to-End RAM Speculative Fusion (`[Rep1_RAM -> P4b+P5a_RAM -> Rep2+P5b_RAM]`)
     // Validated once via `verifySixTargetsSema` (`2.00` runs/unit, `sema_checks_used = 0` on clean units)
     if (is_mega_tu) {
-        // Cycle 62 Mega-TU Linear Fast-Track (>= 2 MiB, e.g. SQLite 3.55.0 276K LOC amalgamation):
+        // Pass Mega-TU Linear Fast-Track (>= 2 MiB, e.g. SQLite 3.55.0 276K LOC amalgamation):
         // Runs linear in-RAM AST purification (SOTA lifting + c54 signed-ptr safety + optional --natural-zig)
-        // with O(1) Sema checks so 250K+ LOC single-TU engines smelt cleanly inside 8 GB RAM.
+        // with O(1) Sema checks so 250K+ LOC single-TU engines purify cleanly inside 8 GB RAM.
         rep_initial_audit = try audit.auditSource(gpa, pruned.code);
         var cur_mega: [:0]u8 = try gpa.dupeSentinel(u8, pruned.code, 0);
         const mega_cfg = sota.SotaConfig{
@@ -65240,7 +65240,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
         } else {
             gpa.free(mega_sse);
         }
-        const mega_tail = try c54_tail.purifyTailIdiomsAst(gpa, cur_mega);
+        const mega_tail = try p54_tail.purifyTailIdiomsAst(gpa, cur_mega);
         if (!std.mem.eql(u8, mega_tail, cur_mega)) {
             gpa.free(cur_mega);
             cur_mega = mega_tail;
@@ -65248,7 +65248,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
             gpa.free(mega_tail);
         }
         if (natural_zig) {
-            const mega_nat = try c61_natural.unwrapTypeWrappersAst(gpa, cur_mega);
+            const mega_nat = try p61_natural.unwrapTypeWrappersAst(gpa, cur_mega);
             if (!std.mem.eql(u8, mega_nat, cur_mega)) {
                 gpa.free(cur_mega);
                 cur_mega = mega_nat;
@@ -65256,7 +65256,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
                 gpa.free(mega_nat);
             }
         }
-        const mega_fix_pre = try c54_tail.applyUniversalTranslateCFixes(gpa, cur_mega);
+        const mega_fix_pre = try p54_tail.applyUniversalTranslateCFixes(gpa, cur_mega);
         if (!std.mem.eql(u8, mega_fix_pre, cur_mega)) {
             gpa.free(cur_mega);
             cur_mega = mega_fix_pre;
@@ -65285,14 +65285,14 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
             gpa.free(cur_mega);
             cur_mega = demoted;
         }
-        const mega_fix = try c54_tail.applyUniversalTranslateCFixes(gpa, cur_mega);
+        const mega_fix = try p54_tail.applyUniversalTranslateCFixes(gpa, cur_mega);
         if (!std.mem.eql(u8, mega_fix, cur_mega)) {
             gpa.free(cur_mega);
             cur_mega = mega_fix;
         } else {
             gpa.free(mega_fix);
         }
-        const mega_fcc = try c54_tail.applyUniversalFastccPromotion(gpa, cur_mega);
+        const mega_fcc = try p54_tail.applyUniversalFastccPromotion(gpa, cur_mega);
         if (!std.mem.eql(u8, mega_fcc, cur_mega)) {
             const fcc_p = try std.fmt.allocPrint(gpa, "{s}/mega_fcc_probe.zig", .{work_dir});
             defer gpa.free(fcc_p);
@@ -65314,7 +65314,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
         } else {
             gpa.free(mega_fcc);
         }
-        const mega_slab = try c54_tail.applyUniversalSlabAllocator(gpa, cur_mega);
+        const mega_slab = try p54_tail.applyUniversalSlabAllocator(gpa, cur_mega);
         if (!std.mem.eql(u8, mega_slab, cur_mega)) {
             gpa.free(cur_mega);
             cur_mega = mega_slab;
@@ -65332,8 +65332,8 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
             l_cfg.enable_var_and_loop_lift = false;
             l_cfg.enable_var_demote_in_ram = true;
             l_cfg.enable_var_as_promotion = true;
-            break :blk_l_rep1 sota.trySpeculativeSmeltRep1InRam(gpa, pruned.code, l_cfg) catch break :blk_e2e;
-        } else (sota.trySpeculativeSmeltRep1InRam(gpa, pruned.code, rep1_cfg) catch break :blk_e2e);
+            break :blk_l_rep1 sota.trySpeculativePurifyRep1InRam(gpa, pruned.code, l_cfg) catch break :blk_e2e;
+        } else (sota.trySpeculativePurifyRep1InRam(gpa, pruned.code, rep1_cfg) catch break :blk_e2e);
         defer gpa.free(spec_rep1.source);
 
         var spec_cur: [:0]u8 = try stripInternalFnCallconvC(gpa, spec_rep1.source, null);
@@ -65395,7 +65395,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
                 .enable_var_as_promotion = false,
                 .enable_wrapping_op_peel = false,
             };
-            if (sota.trySpeculativeSmeltInRam(gpa, e2e_cand, e2e_r2_cfg)) |spec_r2| {
+            if (sota.trySpeculativePurifyInRam(gpa, e2e_cand, e2e_r2_cfg)) |spec_r2| {
                 if (!std.mem.eql(u8, spec_r2, e2e_cand)) {
                     const spec_r2_p5b = try runPhase5PolishBlockWithStructs(gpa, spec_r2, pruned.c_static_fns, pruned.c_private_structs, null, true, false);
                     gpa.free(spec_r2);
@@ -65433,22 +65433,22 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
             e2e_cand = e2e_c20;
             const e2e_c21 = try cleanCycle21GeneralPurityIdioms(gpa, e2e_cand, null);
             gpa.free(e2e_cand);
-            const e2e_c22_w = try c22FixWasm32PostSsa64BitCasts(gpa, e2e_c21, null);
+            const e2e_p22_w = try c22FixWasm32PostSsa64BitCasts(gpa, e2e_c21, null);
             gpa.free(e2e_c21);
-            e2e_cand = try c22FixSseEpi32WrappingDecls(gpa, e2e_c22_w);
-            gpa.free(e2e_c22_w);
+            e2e_cand = try c22FixSseEpi32WrappingDecls(gpa, e2e_p22_w);
+            gpa.free(e2e_p22_w);
         } else {
-            const e2e_c19_w = try c19LowerAllRemainingWrappingOps(gpa, e2e_cand, null);
+            const e2e_p19_w = try c19LowerAllRemainingWrappingOps(gpa, e2e_cand, null);
             gpa.free(e2e_cand);
-            const e2e_c22_w = try c22FixWasm32PostSsa64BitCasts(gpa, e2e_c19_w, null);
-            gpa.free(e2e_c19_w);
-            e2e_cand = try c22FixSseEpi32WrappingDecls(gpa, e2e_c22_w);
-            gpa.free(e2e_c22_w);
+            const e2e_p22_w = try c22FixWasm32PostSsa64BitCasts(gpa, e2e_p19_w, null);
+            gpa.free(e2e_p19_w);
+            e2e_cand = try c22FixSseEpi32WrappingDecls(gpa, e2e_p22_w);
+            gpa.free(e2e_p22_w);
         }
         if (is_tier2_bm) {
-            const e2e_c23_w = try c23FixWasm32WidthAssumptions(gpa, e2e_cand, null);
+            const e2e_p23_w = try c23FixWasm32WidthAssumptions(gpa, e2e_cand, null);
             gpa.free(e2e_cand);
-            e2e_cand = e2e_c23_w;
+            e2e_cand = e2e_p23_w;
         }
         const e2e_aud = try audit.auditSource(gpa, e2e_cand);
         if (Ast.parse(gpa, e2e_cand, .{ .mode = .zig })) |t_e2e_val| {
@@ -65486,7 +65486,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
     }
 
     if (!e2e_fused_ok and is_tier2_bm) {
-        // Cycle 23 Target 2: Multi-error `:line:col: error:` Phase 3/4 diagnostic Sema repair (<= 4 passes)
+        // Pass Target 2: Multi-error `:line:col: error:` Phase 3/4 diagnostic Sema repair (<= 4 passes)
         const diag_changed = try c23RepairPrunedSemaDiagnostics(gpa, io, zig_bin, target_triple, work_dir, local_cache_dir, global_cache_dir, &pruned);
         if (diag_changed or is_bm_gt_32k) {
             rt.spec_sema_used = 0;
@@ -65497,7 +65497,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
                 l_cfg2.enable_var_demote_in_ram = true;
                 l_cfg2.enable_var_as_promotion = true;
             }
-            const opt_sr2: ?sota.SpeculativeRep1Result = sota.trySpeculativeSmeltRep1InRam(gpa, pruned.code, l_cfg2) catch null;
+            const opt_sr2: ?sota.SpeculativeRep1Result = sota.trySpeculativePurifyRep1InRam(gpa, pruned.code, l_cfg2) catch null;
             if (opt_sr2) |sr2| {
                 defer gpa.free(sr2.source);
                 const cc2 = try stripInternalFnCallconvC(gpa, sr2.source, null);
@@ -65531,7 +65531,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
     }
 
     if (!e2e_fused_ok and is_bm_gt_32k) {
-        // Fast Linear O(N) Fallback for > 32 KiB Tier-2 units (skips multi-subprocess smeltSourceSota bisection!)
+        // Fast Linear O(N) Fallback for > 32 KiB Tier-2 units (skips multi-subprocess purifySourceSota bisection!)
         const safe_cfg = sota.SotaConfig{
             .batch_size = 2048,
             .max_rounds = 1,
@@ -65548,7 +65548,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
             .enable_wrapping_op_peel = false,
         };
         rep_initial_audit = try audit.auditSource(gpa, pruned.code);
-        if (sota.trySpeculativeSmeltInRam(gpa, pruned.code, safe_cfg) catch null) |safe_ram| {
+        if (sota.trySpeculativePurifyInRam(gpa, pruned.code, safe_cfg) catch null) |safe_ram| {
             defer gpa.free(safe_ram);
             const p5_safe = try runPhase5PolishBlockWithStructs(gpa, safe_ram, pruned.c_static_fns, pruned.c_private_structs, null, false, true);
             defer gpa.free(p5_safe);
@@ -65595,7 +65595,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
 
     if (!e2e_fused_ok) {
         // Staged Fallback Pipeline: Rep1 -> (P4b+P5a [+ Rep2+P5b folded]) -> Six-Target Sema
-        var rep = try sota.smeltSourceSota(
+        var rep = try sota.purifySourceSota(
             gpa,
             pruned.code,
             rep1_cfg,
@@ -65677,7 +65677,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
                             .enable_var_as_promotion = false,
                             .enable_wrapping_op_peel = false,
                         };
-                        if (sota.trySpeculativeSmeltInRam(gpa, spec_p5a, fb_r2_cfg) catch null) |fb_r2| {
+                        if (sota.trySpeculativePurifyInRam(gpa, spec_p5a, fb_r2_cfg) catch null) |fb_r2| {
                             if (std.mem.eql(u8, fb_r2, spec_p5a)) {
                                 gpa.free(fb_r2);
                             } else {
@@ -65789,7 +65789,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
             };
             var rep2_done = false;
             if (!has_live_tests) {
-                if (sota.trySpeculativeSmeltInRam(gpa, final_src, r2_cfg) catch null) |spec_r2| {
+                if (sota.trySpeculativePurifyInRam(gpa, final_src, r2_cfg) catch null) |spec_r2| {
                     if (std.mem.eql(u8, spec_r2, final_src)) {
                         gpa.free(spec_r2);
                         rep2_done = true;
@@ -65821,7 +65821,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
             if (!rep2_done) {
                 const saved_ilp32 = rt.check_ilp32;
                 rt.check_ilp32 = false;
-                var rep2 = sota.smeltSourceSota(gpa, final_src, r2_cfg, @ptrCast(&rt), twoTierGateFn) catch null;
+                var rep2 = sota.purifySourceSota(gpa, final_src, r2_cfg, @ptrCast(&rt), twoTierGateFn) catch null;
                 rt.check_ilp32 = saved_ilp32;
                 if (rep2) |*r2| {
                     defer r2.deinit(gpa);
@@ -65849,25 +65849,25 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
             final_src = fb_c20;
             const fb_c21 = try cleanCycle21GeneralPurityIdioms(gpa, final_src, &rt);
             gpa.free(final_src);
-            const fb_c22_w = try c22FixWasm32PostSsa64BitCasts(gpa, fb_c21, &rt);
+            const fb_p22_w = try c22FixWasm32PostSsa64BitCasts(gpa, fb_c21, &rt);
             gpa.free(fb_c21);
-            final_src = try c22FixSseEpi32WrappingDecls(gpa, fb_c22_w);
-            gpa.free(fb_c22_w);
+            final_src = try c22FixSseEpi32WrappingDecls(gpa, fb_p22_w);
+            gpa.free(fb_p22_w);
         } else {
             const fb_w32 = try c22Narrow64BitSubscriptsForWasm32(gpa, final_src, if (eff_max_sema > 0) &rt else null);
             gpa.free(final_src);
             final_src = fb_w32;
-            const fb_c17_tb = try c17EliminateTruncateAndBitCasts(gpa, final_src, if (eff_max_sema > 0) &rt else null);
+            const fb_p17_tb = try c17EliminateTruncateAndBitCasts(gpa, final_src, if (eff_max_sema > 0) &rt else null);
             gpa.free(final_src);
-            final_src = fb_c17_tb;
-            const fb_c19_w = try c19LowerAllRemainingWrappingOps(gpa, final_src, if (eff_max_sema > 0) &rt else null);
+            final_src = fb_p17_tb;
+            const fb_p19_w = try c19LowerAllRemainingWrappingOps(gpa, final_src, if (eff_max_sema > 0) &rt else null);
             gpa.free(final_src);
-            final_src = fb_c19_w;
+            final_src = fb_p19_w;
         }
         if (is_tier2_bm) {
-            const fb_c23_w = try c23FixWasm32WidthAssumptions(gpa, final_src, null);
+            const fb_p23_w = try c23FixWasm32WidthAssumptions(gpa, final_src, null);
             gpa.free(final_src);
-            final_src = fb_c23_w;
+            final_src = fb_p23_w;
         }
         six_target_ok = try rt.verifySixTargetsSema(final_src);
     }
@@ -65891,7 +65891,7 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
         // Rare ILP32 fallback: re-run rep2 with `check_ilp32 = true` before falling back to `ckpt_pre_rep2`
         const saved_ilp32_fb = rt.check_ilp32;
         rt.check_ilp32 = true;
-        var rep2_ilp32 = sota.smeltSourceSota(
+        var rep2_ilp32 = sota.purifySourceSota(
             gpa,
             ckpt_pre_rep2,
             .{
@@ -65946,21 +65946,21 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
         gpa.free(w32_post);
 
         var after_dunder: [:0]u8 = after_dunder0;
-        inline for ([_]u8{ 1, 2, 3 }) |c29_part| {
-            const c29_cand = try c29CanonicalizeTier2Part(gpa, after_dunder, c29_part);
-            if (!std.mem.eql(u8, c29_cand, after_dunder)) {
-                if (try rt.verifySixTargetsSema(c29_cand)) {
+        inline for ([_]u8{ 1, 2, 3 }) |p29_part| {
+            const p29_cand = try c29CanonicalizeTier2Part(gpa, after_dunder, p29_part);
+            if (!std.mem.eql(u8, p29_cand, after_dunder)) {
+                if (try rt.verifySixTargetsSema(p29_cand)) {
                     gpa.free(after_dunder);
-                    after_dunder = c29_cand;
-                } else if (c29_part == 2) {
-                    const pruned_p2 = try c25VerifyOrPruneFailingFns(gpa, &rt, after_dunder, c29_cand);
+                    after_dunder = p29_cand;
+                } else if (p29_part == 2) {
+                    const pruned_p2 = try c25VerifyOrPruneFailingFns(gpa, &rt, after_dunder, p29_cand);
                     gpa.free(after_dunder);
                     after_dunder = pruned_p2;
                 } else {
-                    gpa.free(c29_cand);
+                    gpa.free(p29_cand);
                 }
             } else {
-                gpa.free(c29_cand);
+                gpa.free(p29_cand);
             }
         }
 
@@ -66097,14 +66097,14 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
         }
 
         if (!is_mega_tu) {
-            const c30_pol = try c30_passes.polishTier2Track1AndCommon(gpa, final_src, @ptrCast(&rt), c30VerifyDualSemaBridge);
+            const p30_pol = try p30_passes.polishTier2Track1AndCommon(gpa, final_src, @ptrCast(&rt), c30VerifyDualSemaBridge);
             gpa.free(final_src);
-            final_src = c30_pol;
+            final_src = p30_pol;
 
             if (!pure_zig_abi) {
-                const c31_t1 = try c31PolishTrack1Smells(gpa, &rt, final_src);
+                const p31_t1 = try c31PolishTrack1Smells(gpa, &rt, final_src);
                 gpa.free(final_src);
-                final_src = c31_t1;
+                final_src = p31_t1;
             }
         }
     }
@@ -66114,12 +66114,12 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
         const pure_out = try c29EmitPureZigAbiAndOptionalCShim(gpa, final_src, core_base, c_abi_shim_out.len > 0, &rt);
         gpa.free(final_src);
         final_src = pure_out.core_code;
-        const c37_cand = try c37_sys.promoteSystemCTail(gpa, raw_c, final_src);
-        if (!std.mem.eql(u8, c37_cand, final_src) and (try c29VerifyDualTargetSema(gpa, &rt, c37_cand))) {
+        const p37_cand = try p37_sys.promoteSystemCTail(gpa, raw_c, final_src);
+        if (!std.mem.eql(u8, p37_cand, final_src) and (try c29VerifyDualTargetSema(gpa, &rt, p37_cand))) {
             gpa.free(final_src);
-            final_src = c37_cand;
+            final_src = p37_cand;
         } else {
-            gpa.free(c37_cand);
+            gpa.free(p37_cand);
         }
         if (pure_out.shim_code) |sh_z| {
             defer gpa.free(sh_z);
@@ -66148,24 +66148,24 @@ pub fn runTranspileCmd(gpa: Allocator, io: std.Io, args: []const []const u8) !vo
     }
 
     if (!has_live_tests and !is_mega_tu) {
-        const c32_tr = try c30_passes.upgradeTruncIntToNativeFastPath(gpa, final_src);
-        if (!std.mem.eql(u8, c32_tr, final_src) and (try rt.verifySixTargetsSema(c32_tr))) {
+        const p32_tr = try p30_passes.upgradeTruncIntToNativeFastPath(gpa, final_src);
+        if (!std.mem.eql(u8, p32_tr, final_src) and (try rt.verifySixTargetsSema(p32_tr))) {
             gpa.free(final_src);
-            final_src = c32_tr;
+            final_src = p32_tr;
         } else {
-            gpa.free(c32_tr);
+            gpa.free(p32_tr);
         }
     }
 
     if (natural_zig and !is_mega_tu) {
-        const nat_t = try c61_natural.unwrapTypeWrappersAst(gpa, final_src);
+        const nat_t = try p61_natural.unwrapTypeWrappersAst(gpa, final_src);
         if (!std.mem.eql(u8, nat_t, final_src) and (try c29VerifyDualTargetSema(gpa, &rt, nat_t))) {
             gpa.free(final_src);
             final_src = nat_t;
         } else {
             gpa.free(nat_t);
         }
-        const nat_p = try c61_natural.unwrapCastPtrAst(gpa, final_src);
+        const nat_p = try p61_natural.unwrapCastPtrAst(gpa, final_src);
         if (!std.mem.eql(u8, nat_p, final_src) and (try c29VerifyDualTargetSema(gpa, &rt, nat_p))) {
             gpa.free(final_src);
             final_src = nat_p;
@@ -66289,8 +66289,8 @@ pub fn runLegacyCli(init: std.process.Init) !void {
     const sub = args[1];
     if (std.mem.eql(u8, sub, "audit")) {
         try runAuditCmd(gpa, io, args[1..]);
-    } else if (std.mem.eql(u8, sub, "smelt")) {
-        try runSmeltCmd(gpa, io, args[1..]);
+    } else if (std.mem.eql(u8, sub, "purify")) {
+        try runPurifyCmd(gpa, io, args[1..]);
     } else if (std.mem.eql(u8, sub, "transpile")) {
         try runTranspileCmd(gpa, io, args[1..]);
     } else if (std.mem.eql(u8, sub, "project") or std.mem.eql(u8, sub, "workspace")) {
@@ -66405,7 +66405,7 @@ test "max_sema_checks strictly bounds speculative bisection subprocesses" {
         }
     };
     var bg = BudgetGate{};
-    var rep = try sota.smeltSourceSota(
+    var rep = try sota.purifySourceSota(
         gpa,
         sample,
         .{ .batch_size = 2, .max_rounds = 2, .max_sema_checks = 3, .require_hard_zero_gates = false },
@@ -66716,7 +66716,7 @@ test "upgradeLocalSinglePointers and cleanPointerNullComparisons promote local s
     try std.testing.expect(std.mem.indexOf(u8, res, "free(@ptrCast(curr));") != null);
 }
 
-test "Cycle 3 passes collapse @ptrFromInt(0), peel void*/u8-align casts, fold shift RHS, peel ASCII cmp @as, and promote [*:0] cursors" {
+test "Pass passes collapse @ptrFromInt(0), peel void*/u8-align casts, fold shift RHS, peel ASCII cmp @as, and promote [*:0] cursors" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const WORD_SIZE: usize = 4;
@@ -66768,7 +66768,7 @@ test "Cycle 3 passes collapse @ptrFromInt(0), peel void*/u8-align casts, fold sh
     try std.testing.expect(std.mem.indexOf(u8, res, "free(dst)") != null);
 }
 
-test "Cycle 4 passes fold comptime subscripts, peel nested @ptrFromInt(0), promote multi-hop ?*T callees, lift block-scoped ?*T, and clean [N]T subscripts" {
+test "Pass passes fold comptime subscripts, peel nested @ptrFromInt(0), promote multi-hop ?*T callees, lift block-scoped ?*T, and clean [N]T subscripts" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const TAB: [16]u8 = @splat(0);
@@ -66822,7 +66822,7 @@ test "Cycle 4 passes fold comptime subscripts, peel nested @ptrFromInt(0), promo
     try std.testing.expect(std.mem.indexOf(u8, res, "m.*.array[i] +%= TAB[@intCast(k & 15)];") != null);
 }
 
-test "Cycle 5 passes fold C89 split undefined decls, peel peer @as literals & narrowing triples, lift toBytes, promote %s/dmt struct fields, and guard negative subscripts" {
+test "Pass passes fold C89 split undefined decls, peel peer @as literals & narrowing triples, lift toBytes, promote %s/dmt struct fields, and guard negative subscripts" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub extern fn calloc(nmemb: usize, sz: usize) ?*anyopaque;
@@ -66898,7 +66898,7 @@ test "Cycle 5 passes fold C89 split undefined decls, peel peer @as literals & na
     try std.testing.expect(std.mem.indexOf(u8, res, "~(@as(i32, 1024) - 1)") != null);
 }
 
-test "Cycle 6 passes sink nested undefined, group all [0..7] toBytes with var->const, lift monotonic i32 counters, collapse narrowing ref blocks & 0..N loops, and guard LP64 u32 < usize" {
+test "Pass passes sink nested undefined, group all [0..7] toBytes with var->const, lift monotonic i32 counters, collapse narrowing ref blocks & 0..N loops, and guard LP64 u32 < usize" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub export fn cycle6_probe(pat: [*c]const u8, out_arr: *[30]u8, arg_seed: u64, data_len: usize, words: u32) u64 {
@@ -66964,7 +66964,7 @@ test "Cycle 6 passes sink nested undefined, group all [0..7] toBytes with var->c
 }
 
 
-test "Cycle 7 passes promote re_compile monotonic counters with const expr & outer @bitCast blk, fold @sizeOf triples & SIP64 asBytes, promote extern fn C-strings, lift reused-counter loops, and peel proven-safe wrapping ops" {
+test "Pass passes promote re_compile monotonic counters with const expr & outer @bitCast blk, fold @sizeOf triples & SIP64 asBytes, promote extern fn C-strings, lift reused-counter loops, and peel proven-safe wrapping ops" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const MAX_OBJS: i32 = 30;
@@ -67051,7 +67051,7 @@ test "Cycle 7 passes promote re_compile monotonic counters with const expr & out
     try std.testing.expect(std.mem.indexOf(u8, res, "_ = unused;") != null);
 }
 
-test "Cycle 8 passes guard out == null size-query slices & promote non-adjacent (in, out, len), strip internal callconv(.c), generalize ref blocks, fold LE byte ladders & @splat(0), and reach zero N13" {
+test "Pass passes guard out == null size-query slices & promote non-adjacent (in, out, len), strip internal callconv(.c), generalize ref blocks, fold LE byte ladders & @splat(0), and reach zero N13" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const BYTE = u8;
@@ -67126,7 +67126,7 @@ test "Cycle 8 passes guard out == null size-query slices & promote non-adjacent 
     try std.testing.expect(std.mem.indexOf(u8, res, "for (@intCast(rem)..4) |c2z_k|") != null);
 }
 
-test "Cycle 9 passes strip callconv(.c) past __root/colon tokens, lower __isspace/__assert_fail->__c2z_bf & C static camelCase, reach N13=0 sibling loops, peel align(1) @alignCast, fold SSA/XXH_read, and peel slice-bounded N15" {
+test "Pass passes strip callconv(.c) past __root/colon tokens, lower __isspace/__assert_fail->__c2z_bf & C static camelCase, reach N13=0 sibling loops, peel align(1) @alignCast, fold SSA/XXH_read, and peel slice-bounded N15" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\const __root = @This();
@@ -67242,10 +67242,10 @@ test "Cycle 9 passes strip callconv(.c) past __root/colon tokens, lower __isspac
     try std.testing.expect(std.mem.indexOf(u8, res, "blks * 4") != null);
     try std.testing.expect(std.mem.indexOf(u8, res, "idx2 += 4;") != null);
 }
-test "Cycle 10 Track 1 SHA-256 Sema memoizer + fast_equals_full_abi and Track 2 @memset/@memcpy vectorization, assert @panic, zero-N07 ptr/const upgrades, dead return undefined, arg_x SSA, and bounded N15" {
+test "Pass Track 1 SHA-256 Sema memoizer + fast_equals_full_abi and Track 2 @memset/@memcpy vectorization, assert @panic, zero-N07 ptr/const upgrades, dead return undefined, arg_x SSA, and bounded N15" {
     const gpa = std.testing.allocator;
 
-    // 1. Track 1: Verify `sota.smeltSourceSota` with `.fast_equals_full_abi = true` skips duplicate `.full_release_safe_abi` gate calls
+    // 1. Track 1: Verify `sota.purifySourceSota` with `.fast_equals_full_abi = true` skips duplicate `.full_release_safe_abi` gate calls
     //             and skips sole-reference `_ = &unused;` in RAM without wasting Sema checks!
     {
         const sample_t1: [:0]const u8 =
@@ -67272,7 +67272,7 @@ test "Cycle 10 Track 1 SHA-256 Sema memoizer + fast_equals_full_abi and Track 2 
             }
         };
         var cg = CountGate{};
-        var rep_t1 = try sota.smeltSourceSota(
+        var rep_t1 = try sota.purifySourceSota(
             gpa,
             sample_t1,
             .{ .batch_size = 16, .max_rounds = 1, .require_hard_zero_gates = false, .fast_equals_full_abi = true, .enable_wrapping_op_peel = false },
@@ -67389,7 +67389,7 @@ test "Cycle 10 Track 1 SHA-256 Sema memoizer + fast_equals_full_abi and Track 2 
     }
 }
 
-test "Cycle 11 Track 1 whole-slice speculative fast-path + RValue/twin-discard pre-filters + skip_initial_gate and Track 2 zero-N14/zero-N18, sha1 N07, strstr indexOf, SIP64 nativeToLittle, SSA if-clamp, for..else prefix scan, sextet assembly, and sound N15" {
+test "Pass Track 1 whole-slice speculative fast-path + RValue/twin-discard pre-filters + skip_initial_gate and Track 2 zero-N14/zero-N18, sha1 N07, strstr indexOf, SIP64 nativeToLittle, SSA if-clamp, for..else prefix scan, sextet assembly, and sound N15" {
     const gpa = std.testing.allocator;
 
     // 1. Track 1: Verify whole-slice speculative fast-path (`batch_size = 2` on 6 disjoint edits commits in 1 `.fast_sema` check!),
@@ -67434,7 +67434,7 @@ test "Cycle 11 Track 1 whole-slice speculative fast-path + RValue/twin-discard p
             }
         };
         var tg = Track1Gate{};
-        var rep11 = try sota.smeltSourceSota(
+        var rep11 = try sota.purifySourceSota(
             gpa,
             sample_t1,
             .{
@@ -67542,10 +67542,10 @@ test "Cycle 11 Track 1 whole-slice speculative fast-path + RValue/twin-discard p
     }
 }
 
-test "Cycle 12 Track 1 unsound cast-peel pre-filters + ptr_off_ok isDigit and Track 2 zero-N07 AES slice windowing, std.mem.len/orderZ/@memset + dead extern pruning, *const-addressed var->const, post-step ref unfolds, and Robin Hood N15" {
+test "Pass Track 1 unsound cast-peel pre-filters + ptr_off_ok isDigit and Track 2 zero-N07 AES slice windowing, std.mem.len/orderZ/@memset + dead extern pruning, *const-addressed var->const, post-step ref unfolds, and Robin Hood N15" {
     const gpa = std.testing.allocator;
 
-    // 1. Track 1: Verify `smeltSourceSota` pre-filters cross-width `@bitCast(@as(isize, i32_expr))`, `@as(f64, @floatFromInt(x))`,
+    // 1. Track 1: Verify `purifySourceSota` pre-filters cross-width `@bitCast(@as(isize, i32_expr))`, `@as(f64, @floatFromInt(x))`,
     //             signed `arr[@intCast(i)]`, and binary `ptr + @as(usize, @intCast(i))` in RAM without burning Sema checks!
     {
         const sample_t1: [:0]const u8 =
@@ -67572,7 +67572,7 @@ test "Cycle 12 Track 1 unsound cast-peel pre-filters + ptr_off_ok isDigit and Tr
             }
         };
         var sg = StrictGate{};
-        var rep12 = try sota.smeltSourceSota(
+        var rep12 = try sota.purifySourceSota(
             gpa,
             sample_t1,
             .{
@@ -67690,7 +67690,7 @@ test "Cycle 12 Track 1 unsound cast-peel pre-filters + ptr_off_ok isDigit and Tr
 }
 
 
-test "Cycle 13 Track 1 LP64 equivalence gate + pre-slice callconv(.c) strip + zero-bisection pre-filters and Track 2 readInt/writeInt/@byteSwap + zero-N07 [*:0]u8 trailing keys + @abs/isAlphanumeric/toLower/indexOfAny pruning + SSA folds" {
+test "Pass Track 1 LP64 equivalence gate + pre-slice callconv(.c) strip + zero-bisection pre-filters and Track 2 readInt/writeInt/@byteSwap + zero-N07 [*:0]u8 trailing keys + @abs/isAlphanumeric/toLower/indexOfAny pruning + SSA folds" {
     const gpa = std.testing.allocator;
 
     // 1. Track 1: Verify LP64 equivalence gate representative target selection
@@ -67706,7 +67706,7 @@ test "Cycle 13 Track 1 LP64 equivalence gate + pre-slice callconv(.c) strip + ze
     }
 
     // 2. Track 1: Verify pre-slice `stripInternalFnCallconvC` enables slice promotion on internal static C functions
-    //    AND `smeltSourceSota` blocks `~@as(usize, 1023)`, `1 << @intCast(r)`, and cross-signedness `@intCast` peels with 0 rejections!
+    //    AND `purifySourceSota` blocks `~@as(usize, 1023)`, `1 << @intCast(r)`, and cross-signedness `@intCast` peels with 0 rejections!
     {
         const sample_pre_slice: [:0]const u8 =
             \\pub fn internalSum(buf: [*c]const u8, len: usize) callconv(.c) u32 {
@@ -67728,7 +67728,7 @@ test "Cycle 13 Track 1 LP64 equivalence gate + pre-slice callconv(.c) strip + ze
         try std.testing.expect(up_s.upgraded_count >= 1);
         try std.testing.expect(std.mem.indexOf(u8, up_s.code, "pub fn internalSum(buf: []const u8) u32") != null);
 
-        const sample_smelt: [:0]const u8 =
+        const sample_purify: [:0]const u8 =
             \\pub fn castGuardC13(n: usize, optind: i32, shift_r: i32) usize {
             \\    var __c2z_jmp: i32 = 0;
             \\    _ = &__c2z_jmp;
@@ -67751,9 +67751,9 @@ test "Cycle 13 Track 1 LP64 equivalence gate + pre-slice callconv(.c) strip + ze
             }
         };
         var g13 = StrictC13Gate{};
-        var rep13 = try sota.smeltSourceSota(
+        var rep13 = try sota.purifySourceSota(
             gpa,
-            sample_smelt,
+            sample_purify,
             .{
                 .batch_size = 16,
                 .max_rounds = 1,
@@ -67822,7 +67822,7 @@ test "Cycle 13 Track 1 LP64 equivalence gate + pre-slice callconv(.c) strip + ze
 
 
 
-test "Cycle 14 Track 1 Rep1 1-shot speculative fast-path (max_sema_checks = 3) + S4/S9 cast pre-filters and Track 2 7th Hard-Zero N16 == 0 pointer-sub/alignPointerOffset + std.mem.span slice call-site lowering" {
+test "Pass Track 1 Rep1 1-shot speculative fast-path (max_sema_checks = 3) + S4/S9 cast pre-filters and Track 2 7th Hard-Zero N16 == 0 pointer-sub/alignPointerOffset + std.mem.span slice call-site lowering" {
     const gpa = std.testing.allocator;
 
     // 1. Track 1: Verify `Rep1` 1-shot speculative fast-path commits in 1 Sema check under `max_sema_checks = 3`
@@ -67833,7 +67833,7 @@ test "Cycle 14 Track 1 Rep1 1-shot speculative fast-path (max_sema_checks = 3) +
             \\pub fn helperSub(s: u32, idx: isize) u32 {
             \\    return s +% @as(u32, @intCast(idx));
             \\}
-            \\pub fn c14SmeltFast(arg_x: c_double, raw_bytes: *[64]u8, n: isize) u32 {
+            \\pub fn c14PurifyFast(arg_x: c_double, raw_bytes: *[64]u8, n: isize) u32 {
             \\    var unused_disc: i32 = 0;
             \\    _ = &unused_disc;
             \\    unused_disc = 7;
@@ -67875,7 +67875,7 @@ test "Cycle 14 Track 1 Rep1 1-shot speculative fast-path (max_sema_checks = 3) +
             }
         };
         var g14 = StrictC14Gate{};
-        var rep14 = try sota.smeltSourceSota(
+        var rep14 = try sota.purifySourceSota(
             gpa,
             sample_rep1,
             .{
@@ -67977,7 +67977,7 @@ test "Cycle 14 Track 1 Rep1 1-shot speculative fast-path (max_sema_checks = 3) +
     }
 }
 
-test "Cycle 15 Track 1 intermediate SpecGate + variadic/truncate/call/if-assign cast pre-filters and Track 2 perlinMaskIdx, jsmn LP64 u32 slice bounds, canary-safe N01, and std.c free/abort/printf lowering" {
+test "Pass Track 1 intermediate SpecGate + variadic/truncate/call/if-assign cast pre-filters and Track 2 perlinMaskIdx, jsmn LP64 u32 slice bounds, canary-safe N01, and std.c free/abort/printf lowering" {
     const gpa = std.testing.allocator;
 
     // 1. Track 1: Verify variadic anonymous-param arity (`fprintf`), `@as(i8, @truncate(@as(i32, x) ^ ...))` recursive signed guard,
@@ -68038,7 +68038,7 @@ test "Cycle 15 Track 1 intermediate SpecGate + variadic/truncate/call/if-assign 
             \\}
         ;
         var g15 = StrictC15Gate{};
-        var rep15 = try sota.smeltSourceSota(
+        var rep15 = try sota.purifySourceSota(
             gpa,
             sample_s15,
             .{
@@ -68079,9 +68079,9 @@ test "Cycle 15 Track 1 intermediate SpecGate + variadic/truncate/call/if-assign 
             \\    return if (ferror(ptr) != 0) -1 else flag;
             \\}
         ;
-        const c15_only = try cleanCycle15StructuralAndCodegenIdioms(gpa, sample_c15, null);
-        defer gpa.free(c15_only);
-        try std.testing.expect(std.mem.indexOf(u8, c15_only, "pub extern fn strlen([*:0]const u8) usize;") != null);
+        const p15_only = try cleanCycle15StructuralAndCodegenIdioms(gpa, sample_c15, null);
+        defer gpa.free(p15_only);
+        try std.testing.expect(std.mem.indexOf(u8, p15_only, "pub extern fn strlen([*:0]const u8) usize;") != null);
 
         const polished15 = try runPhase5PolishBlock(gpa, sample_c15, &.{}, null, false);
         defer gpa.free(polished15);
@@ -68105,7 +68105,7 @@ test "Cycle 15 Track 1 intermediate SpecGate + variadic/truncate/call/if-assign 
     }
 }
 
-test "Cycle 16 Hard-Zero N01 & N04, Canary-1 preservation, and pointer-field auto-deref" {
+test "Pass Hard-Zero N01 & N04, Canary-1 preservation, and pointer-field auto-deref" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const Node = extern struct {
@@ -68146,7 +68146,7 @@ test "Cycle 16 Hard-Zero N01 & N04, Canary-1 preservation, and pointer-field aut
 }
 
 
-test "Cycle 17 Hard-Zero N03, N06, N09 (12/18 Hard-Zeros), std.c allocators, multiline static C fns, hash mixer folding, and multi-var struct packing" {
+test "Pass Hard-Zero N03, N06, N09 (12/18 Hard-Zeros), std.c allocators, multiline static C fns, hash mixer folding, and multi-var struct packing" {
     const gpa = std.testing.allocator;
 
     // 1. Multiline `static` C function header detection
@@ -68223,7 +68223,7 @@ test "Cycle 17 Hard-Zero N03, N06, N09 (12/18 Hard-Zeros), std.c allocators, mul
     }
 }
 
-test "Cycle 18: 2-lane ARX folding, single-var SSA tail-loop lifting, nested c2z_ws packing, C-private struct demotion, and function-scoped handle promotions" {
+test "Pass: 2-lane ARX folding, single-var SSA tail-loop lifting, nested c2z_ws packing, C-private struct demotion, and function-scoped handle promotions" {
     const gpa = std.testing.allocator;
 
     // 1. C translation-unit private struct discovery (and header-only shim exclusion)
@@ -68266,7 +68266,7 @@ test "Cycle 18: 2-lane ARX folding, single-var SSA tail-loop lifting, nested c2z
         try std.testing.expectEqual(@as(usize, 0), shim_privs.len);
     }
 
-    // 2. General Cycle 18 AST/SSA purity passes + 12/18 Hard-Zero preservation
+    // 2. General Pass AST/SSA purity passes + 12/18 Hard-Zero preservation
     {
         const sample: [:0]const u8 =
             \\pub const struct_tok = extern struct {
@@ -68369,7 +68369,7 @@ test "Cycle 18: 2-lane ARX folding, single-var SSA tail-loop lifting, nested c2z
     }
 }
 
-test "Cycle 19: N15 Hard-Zero overflow combinators, multi-stage SSA loop lifting, owned constCast peel, and C2zCFn deduplication" {
+test "Pass: N15 Hard-Zero overflow combinators, multi-stage SSA loop lifting, owned constCast peel, and C2zCFn deduplication" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\const AllocFn = ?*const fn (usize) callconv(.c) ?*anyopaque;
@@ -68440,7 +68440,7 @@ test "Cycle 19: N15 Hard-Zero overflow combinators, multi-stage SSA loop lifting
     try std.testing.expectEqual(@as(usize, 0), aud.count(.N18));
 }
 
-test "Cycle 20: @Fn C2zCFn deduplication, CTR chunk lifting, opaque cursor slice, and pure struct value-twin SSA" {
+test "Pass: @Fn C2zCFn deduplication, CTR chunk lifting, opaque cursor slice, and pure struct value-twin SSA" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const StartFn = ?*const fn (ud: ?*anyopaque, i: i32) callconv(.c) void;
@@ -68504,7 +68504,7 @@ test "Cycle 20: @Fn C2zCFn deduplication, CTR chunk lifting, opaque cursor slice
     try std.testing.expectEqual(@as(usize, 0), aud.count(.N15));
 }
 
-test "Cycle 21: scoped heap boxing for address-pinned local scratch structs and private dual-ptr sentinel slice promotion" {
+test "Pass: scoped heap boxing for address-pinned local scratch structs and private dual-ptr sentinel slice promotion" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const ExtBuf = extern struct { ptr: ?[*:0]u8 = null, cap: usize = 0 };
@@ -68530,7 +68530,7 @@ test "Cycle 21: scoped heap boxing for address-pinned local scratch structs and 
     try std.testing.expectEqual(@as(usize, 0), aud.count(.N05));
 }
 
-test "Cycle 22: signed two's-complement c2zTruncInt, magic-prime wrapping, slice payload/dual-offset guards, float param SSA, extern union @Vector, and wasm32 u64 subscripts" {
+test "Pass: signed two's-complement c2zTruncInt, magic-prime wrapping, slice payload/dual-offset guards, float param SSA, extern union @Vector, and wasm32 u64 subscripts" {
     const gpa = std.testing.allocator;
 
     // 1. Signed two's-complement c2zTruncInt: zero Audit v0 hits + exact -40 on i16
@@ -68582,7 +68582,7 @@ test "Cycle 22: signed two's-complement c2zTruncInt, magic-prime wrapping, slice
         try std.testing.expect(std.mem.indexOf(u8, ang_out, "const a: f32 = @floatCast(") != null);
     }
 
-    // 4. Signed magic prime wrapping + Cycle 19 lowering -> c2zWrapMul/Add & N15 == 0
+    // 4. Signed magic prime wrapping + Pass lowering -> c2zWrapMul/Add & N15 == 0
     {
         const s_fnl: [:0]const u8 =
             \\pub const PRIME_X: i32 = 501125321;
@@ -68629,7 +68629,7 @@ test "Cycle 22: signed two's-complement c2zTruncInt, magic-prime wrapping, slice
 }
 
 
-test "Cycle 25: switch/loop goto flattening, volatile/mixed-array local decl split, and @intFromFloat c2zTruncInt guard" {
+test "Pass: switch/loop goto flattening, volatile/mixed-array local decl split, and @intFromFloat c2zTruncInt guard" {
     const gpa = std.testing.allocator;
 
     const raw_c =
@@ -68686,7 +68686,7 @@ test "Cycle 25: switch/loop goto flattening, volatile/mixed-array local decl spl
 }
 
 
-test "Cycle 27: intra-module [*c]T -> ?*T promotion, local const : [*c]T strip, array/addr-taken c2z_ws packing, and binary-peer @as folding" {
+test "Pass: intra-module [*c]T -> ?*T promotion, local const : [*c]T strip, array/addr-taken c2z_ws packing, and binary-peer @as folding" {
     const gpa = std.testing.allocator;
 
     const zig_in: [:0]const u8 =
@@ -68722,7 +68722,7 @@ test "Cycle 27: intra-module [*c]T -> ?*T promotion, local const : [*c]T strip, 
 }
 
 
-test "Cycle 28: private extern struct demotion, export fn c_int normalization, and zero-var non-loop + ws loop lifting" {
+test "Pass: private extern struct demotion, export fn c_int normalization, and zero-var non-loop + ws loop lifting" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const PrivNode = extern struct { val: c_int = 0, next: [*c]PrivNode = null };
@@ -68794,7 +68794,7 @@ test "Cycle 28: private extern struct demotion, export fn c_int normalization, a
 }
 
 
-test "Cycle 29: fixed C-int & dunder canonicalization, c2zWrapAddAssign, c2zWithStack hoisting, and --pure-zig-abi + --c-abi-shim-out bridge" {
+test "Pass: fixed C-int & dunder canonicalization, c2zWrapAddAssign, c2zWithStack hoisting, and --pure-zig-abi + --c-abi-shim-out bridge" {
     const gpa = std.testing.allocator;
 
     const c_abi_in: [:0]const u8 =
@@ -68861,17 +68861,17 @@ test "Cycle 29: fixed C-int & dunder canonicalization, c2zWrapAddAssign, c2zWith
 }
 
 fn c31HoistWithPerFnFallback(gpa: Allocator, opt_rt: ?*GateRuntime, src_z: [:0]const u8) ![:0]u8 {
-    const cand = try c30_passes.hoistRemainingFnLocalVarsInPlace(gpa, src_z);
+    const cand = try p30_passes.hoistRemainingFnLocalVarsInPlace(gpa, src_z);
     if (std.mem.eql(u8, cand, src_z)) return cand;
     if (try c29VerifyDualTargetSema(gpa, opt_rt, cand)) return cand;
     if (opt_rt) |rt| {
         var bh: std.ArrayListUnmanaged(u8) = .empty;
         defer bh.deinit(gpa);
         if (std.mem.indexOf(u8, src_z, "fn c2zAllocFrame(") == null) {
-            try bh.appendSlice(gpa, c30_passes.c31_alloc_frame_hdr);
+            try bh.appendSlice(gpa, p30_passes.p31_alloc_frame_hdr);
         }
         if (std.mem.indexOf(u8, src_z, "fn c2zZeroes(") == null and std.mem.indexOf(u8, cand, "fn c2zZeroes(") != null) {
-            try bh.appendSlice(gpa, c30_passes.c31_zeroes_hdr);
+            try bh.appendSlice(gpa, p30_passes.p31_zeroes_hdr);
         }
         try bh.appendSlice(gpa, src_z);
         const base_with_hdr = try gpa.dupeSentinel(u8, bh.items, 0);
@@ -68894,16 +68894,16 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
     var cur: [:0]u8 = try gpa.dupeSentinel(u8, src_z, 0);
     errdefer gpa.free(cur);
 
-    // 0. Cycle 52 Step 1b: Canonicalize fixed-width C integer tokens (`N01 -> 0`) & `__assert_fail`/`__fpclassifyl`
-    inline for ([_]u8{ 1, 2, 3 }) |c29_part| {
-        const c29_cand = try c29CanonicalizeTier2Part(gpa, cur, c29_part);
-        if (!std.mem.eql(u8, c29_cand, cur)) {
-            if (try c29VerifyDualTargetSema(gpa, opt_rt, c29_cand)) {
+    // 0. Pass Step 1b: Canonicalize fixed-width C integer tokens (`N01 -> 0`) & `__assert_fail`/`__fpclassifyl`
+    inline for ([_]u8{ 1, 2, 3 }) |p29_part| {
+        const p29_cand = try c29CanonicalizeTier2Part(gpa, cur, p29_part);
+        if (!std.mem.eql(u8, p29_cand, cur)) {
+            if (try c29VerifyDualTargetSema(gpa, opt_rt, p29_cand)) {
                 gpa.free(cur);
-                cur = c29_cand;
-            } else if (c29_part == 2) {
+                cur = p29_cand;
+            } else if (p29_part == 2) {
                 if (opt_rt) |rt| {
-                    const pruned_p2 = try c25VerifyOrPruneFailingFns(gpa, rt, cur, c29_cand);
+                    const pruned_p2 = try c25VerifyOrPruneFailingFns(gpa, rt, cur, p29_cand);
                     if (try c29VerifyDualTargetSema(gpa, opt_rt, pruned_p2)) {
                         gpa.free(cur);
                         cur = pruned_p2;
@@ -68911,11 +68911,11 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
                         gpa.free(pruned_p2);
                     }
                 } else {
-                    gpa.free(c29_cand);
+                    gpa.free(p29_cand);
                 }
-            } else if (c29_part == 1) {
+            } else if (p29_part == 1) {
                 if (opt_rt) |rt| {
-                    const pruned_p1 = try c25VerifyOrPruneFailingFns(gpa, rt, cur, c29_cand);
+                    const pruned_p1 = try c25VerifyOrPruneFailingFns(gpa, rt, cur, p29_cand);
                     if (!std.mem.eql(u8, pruned_p1, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, pruned_p1))) {
                         gpa.free(cur);
                         cur = pruned_p1;
@@ -68923,28 +68923,28 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
                         gpa.free(pruned_p1);
                     }
                 } else {
-                    gpa.free(c29_cand);
+                    gpa.free(p29_cand);
                 }
             } else {
-                gpa.free(c29_cand);
+                gpa.free(p29_cand);
             }
         } else {
-            gpa.free(c29_cand);
+            gpa.free(p29_cand);
         }
     }
     if (opt_rt) |rt| {
         if (rt.baseline_w32_probed and !rt.baseline_w32_ok) {
-            const c29_lp64 = try c29CanonicalizeTier2Part(gpa, cur, 4);
-            if (!std.mem.eql(u8, c29_lp64, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c29_lp64))) {
+            const p29_lp64 = try c29CanonicalizeTier2Part(gpa, cur, 4);
+            if (!std.mem.eql(u8, p29_lp64, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, p29_lp64))) {
                 gpa.free(cur);
-                cur = c29_lp64;
+                cur = p29_lp64;
             } else {
-                gpa.free(c29_lp64);
+                gpa.free(p29_lp64);
             }
         }
     }
 
-    // 0b. Cycle 54 + Cycle 56: Lower wrapping arithmetic ops (`+%`, `-%`, `*%`, `+%=`, etc.) -> `c2zWrap*` (`N15 -> 0`) with per-fn fallback
+    // 0b. Pass + Pass: Lower wrapping arithmetic ops (`+%`, `-%`, `*%`, `+%=`, etc.) -> `c2zWrap*` (`N15 -> 0`) with per-fn fallback
     {
         const c_wr = try c26LowerTier2WrappingOpsInRam(gpa, cur);
         if (!std.mem.eql(u8, c_wr, cur)) {
@@ -68984,7 +68984,7 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
 
     // 1. Cycle-aware `[*c]` cleanup (`N02 -> ~0`) with ownership-safe per-fn fallback
     {
-        const c_cp = try c30_passes.cleanAllRemainingPureCPtrs(gpa, cur);
+        const c_cp = try p30_passes.cleanAllRemainingPureCPtrs(gpa, cur);
         if (!std.mem.eql(u8, c_cp, cur)) {
             if (try c29VerifyDualTargetSema(gpa, opt_rt, c_cp)) {
                 gpa.free(cur);
@@ -69000,7 +69000,7 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
                     const hs2 = std.mem.indexOf(u8, c_cp, "pub fn C2zCPtrConst(") orelse 0;
                     if (std.mem.indexOfPos(u8, c_cp, hs2, "}\n")) |he2| try bh_cp.appendSlice(gpa, c_cp[hs2 .. he2 + 2]);
                 }
-                const upg_base = try c30_passes.upgradeC2zHelperPubVisibility(gpa, cur);
+                const upg_base = try p30_passes.upgradeC2zHelperPubVisibility(gpa, cur);
                 defer gpa.free(upg_base);
                 try bh_cp.appendSlice(gpa, upg_base);
                 const base_cp = try gpa.dupeSentinel(u8, bh_cp.items, 0);
@@ -69022,14 +69022,14 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
 
     // 2. Lower `@as(T, expr) -> c2zAs(T, expr)` (`N04 -> ~0`) with ownership-safe per-fn fallback
     {
-        const c_as = try c30_passes.lowerAsCoercions(gpa, cur);
+        const c_as = try p30_passes.lowerAsCoercions(gpa, cur);
         if (!std.mem.eql(u8, c_as, cur)) {
             if (try c29VerifyDualTargetSema(gpa, opt_rt, c_as)) {
                 gpa.free(cur);
                 cur = c_as;
             } else if (opt_rt) |rt| {
                 const base_as: [:0]u8 = if (std.mem.indexOf(u8, cur, "fn c2zAs(") == null) blk_ba: {
-                    const t_ba = try std.fmt.allocPrint(gpa, "{s}{s}", .{ c30_passes.c31_as_hdr, cur });
+                    const t_ba = try std.fmt.allocPrint(gpa, "{s}{s}", .{ p30_passes.p31_as_hdr, cur });
                     defer gpa.free(t_ba);
                     break :blk_ba try gpa.dupeSentinel(u8, t_ba, 0);
                 } else try gpa.dupeSentinel(u8, cur, 0);
@@ -69052,7 +69052,7 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
     // 3. Two-round typed cast lowering (`@bitCast`, `@truncate`, `@intCast`, `@ptrCast`, `@alignCast`, `@constCast`)
     var rc_i: usize = 0;
     while (rc_i < 2) : (rc_i += 1) {
-        const c_tc = try c30_passes.lowerTypedCastsInPureAbi(gpa, cur);
+        const c_tc = try p30_passes.lowerTypedCastsInPureAbi(gpa, cur);
         if (std.mem.eql(u8, c_tc, cur)) {
             gpa.free(c_tc);
             break;
@@ -69064,7 +69064,7 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
             var bh_tc: std.ArrayListUnmanaged(u8) = .empty;
             defer bh_tc.deinit(gpa);
             for ([_]usize{ 5, 6, 0, 1, 2, 3, 4 }) |ki| {
-                const hd = c30_passes.c31_cast_helper_defs[ki];
+                const hd = p30_passes.p31_cast_helper_defs[ki];
                 if (std.mem.indexOf(u8, cur, hd.check) == null and std.mem.indexOf(u8, c_tc, hd.check) != null) {
                     try bh_tc.appendSlice(gpa, hd.def);
                 }
@@ -69086,11 +69086,11 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
 
-    // 4. Deferred to Cycle 32 Step 9 (`promoteStackFramesAndLoopSteps`)
+    // 4. Deferred to Pass Step 9 (`promoteStackFramesAndLoopSteps`)
 
     // 5. Bind non-export `extern var` globals via `c2zExtVar` (`N12` + `N10` reduction)
     {
-        const c_ev = try c30_passes.bindPureAbiExternVars(gpa, cur);
+        const c_ev = try p30_passes.bindPureAbiExternVars(gpa, cur);
         if (!std.mem.eql(u8, c_ev, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_ev))) {
             gpa.free(cur);
             cur = c_ev;
@@ -69101,14 +69101,14 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
 
     // 6. Reify non-cyclic `.@"extern"` structs & unions via `C2zCStruct` / `C2zCUnion` (`N12` <= 260)
     {
-        const c_rc = try c30_passes.reifyNonCyclicExternContainers(gpa, cur, true);
+        const c_rc = try p30_passes.reifyNonCyclicExternContainers(gpa, cur, true);
         if (!std.mem.eql(u8, c_rc, cur)) {
             if (try c29VerifyDualTargetSema(gpa, opt_rt, c_rc)) {
                 gpa.free(cur);
                 cur = c_rc;
             } else {
                 gpa.free(c_rc);
-                const c_rc_st = try c30_passes.reifyNonCyclicExternContainers(gpa, cur, false);
+                const c_rc_st = try p30_passes.reifyNonCyclicExternContainers(gpa, cur, false);
                 if (!std.mem.eql(u8, c_rc_st, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_rc_st))) {
                     gpa.free(cur);
                     cur = c_rc_st;
@@ -69123,7 +69123,7 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
 
     // 7. Deduplicate remaining Pure-ABI `callconv(.c)` annotations via `c2z_c_cc` (`N12` <= 260)
     {
-        const c_cc = try c30_passes.deduplicatePureAbiCallconvC(gpa, cur);
+        const c_cc = try p30_passes.deduplicatePureAbiCallconvC(gpa, cur);
         if (!std.mem.eql(u8, c_cc, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_cc))) {
             gpa.free(cur);
             cur = c_cc;
@@ -69132,9 +69132,9 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
 
-    // 8. Cycle 32: Lower `c2zTruncInt` / `c2zBitCastInt` from `i128 @mod` to native `pub inline` `@truncate` / `@bitCast`
+    // 8. Pass: Lower `c2zTruncInt` / `c2zBitCastInt` from `i128 @mod` to native `pub inline` `@truncate` / `@bitCast`
     {
-        const c_tr2 = try c30_passes.upgradeTruncIntToNativeFastPath(gpa, cur);
+        const c_tr2 = try p30_passes.upgradeTruncIntToNativeFastPath(gpa, cur);
         if (!std.mem.eql(u8, c_tr2, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_tr2))) {
             gpa.free(cur);
             cur = c_tr2;
@@ -69143,27 +69143,27 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
 
-    // 9. Cycle 32: Promote `c2zAllocFrame` to stack-register `c2zWithStack` + lower `c2zStep*` to iterative loops
+    // 9. Pass: Promote `c2zAllocFrame` to stack-register `c2zWithStack` + lower `c2zStep*` to iterative loops
     {
-        const c_sl = try c30_passes.promoteStackFramesAndLoopSteps(gpa, cur, true, true);
+        const c_sl = try p30_passes.promoteStackFramesAndLoopSteps(gpa, cur, true, true);
         if (!std.mem.eql(u8, c_sl, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_sl))) {
             gpa.free(cur);
             cur = c_sl;
         } else {
             gpa.free(c_sl);
-            const c_sl_b = try c30_passes.promoteStackFramesAndLoopSteps(gpa, cur, false, true);
+            const c_sl_b = try p30_passes.promoteStackFramesAndLoopSteps(gpa, cur, false, true);
             if (!std.mem.eql(u8, c_sl_b, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_sl_b))) {
                 gpa.free(cur);
                 cur = c_sl_b;
             } else {
                 gpa.free(c_sl_b);
-                const c_sl_a = try c30_passes.promoteStackFramesAndLoopSteps(gpa, cur, true, false);
+                const c_sl_a = try p30_passes.promoteStackFramesAndLoopSteps(gpa, cur, true, false);
                 if (!std.mem.eql(u8, c_sl_a, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_sl_a))) {
                     gpa.free(cur);
                     cur = c_sl_a;
                 } else {
                     gpa.free(c_sl_a);
-                    const c_ws = try c30_passes.deduplicateWithStackIntoAllocFrame(gpa, cur);
+                    const c_ws = try p30_passes.deduplicateWithStackIntoAllocFrame(gpa, cur);
                     if (!std.mem.eql(u8, c_ws, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_ws))) {
                         gpa.free(cur);
                         cur = c_ws;
@@ -69175,9 +69175,9 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
 
-    // 10. Cycle 34 + Cycle 39: Human-grade structured SSA recovery with per-pass Sema fallback
+    // 10. Pass + Pass: Human-grade structured SSA recovery with per-pass Sema fallback
     {
-        const c_u34 = try c34_ssa.recoverStructuredSsa(gpa, cur);
+        const c_u34 = try p34_ssa.recoverStructuredSsa(gpa, cur);
         if (!std.mem.eql(u8, c_u34, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u34))) {
             gpa.free(cur);
             cur = c_u34;
@@ -69185,7 +69185,7 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
             gpa.free(c_u34);
             var sp_i: u8 = 0;
             while (sp_i < 6) : (sp_i += 1) {
-                const c_sp = try c34_ssa.recoverStructuredSsaSinglePass(gpa, cur, sp_i, null);
+                const c_sp = try p34_ssa.recoverStructuredSsaSinglePass(gpa, cur, sp_i, null);
                 if (!std.mem.eql(u8, c_sp, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_sp))) {
                     gpa.free(cur);
                     cur = c_sp;
@@ -69196,9 +69196,9 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
 
-    // 11. Cycle 35: Zero-libc heap ownership & std.mem.Allocator synthesis
+    // 11. Pass: Zero-libc heap ownership & std.mem.Allocator synthesis
     {
-        const c_u35 = try c35_alloc.liftHeapAllocators(gpa, cur);
+        const c_u35 = try p35_alloc.liftHeapAllocators(gpa, cur);
         if (!std.mem.eql(u8, c_u35, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u35))) {
             gpa.free(cur);
             cur = c_u35;
@@ -69207,9 +69207,9 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
 
-    // 12a. Cycle 36: Null-safe `*Free*` guard (independent Sema-gated UB shield)
+    // 12a. Pass: Null-safe `*Free*` guard (independent Sema-gated UB shield)
     {
-        const c_u36_nf = try c36_ub.shieldNullFreeFns(gpa, cur);
+        const c_u36_nf = try p36_ub.shieldNullFreeFns(gpa, cur);
         if (!std.mem.eql(u8, c_u36_nf, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u36_nf))) {
             gpa.free(cur);
             cur = c_u36_nf;
@@ -69218,15 +69218,15 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
 
-    // 12b. Cycle 36: Hardened memory-safety & UB sanitization (shift-width UB shield, safe bytesToValue bitcast, cast unification)
+    // 12b. Pass: Hardened memory-safety & UB sanitization (shift-width UB shield, safe bytesToValue bitcast, cast unification)
     {
-        const c_u36 = try c36_ub.shieldUbAndCasts(gpa, cur);
+        const c_u36 = try p36_ub.shieldUbAndCasts(gpa, cur);
         if (!std.mem.eql(u8, c_u36, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u36))) {
             gpa.free(cur);
             cur = c_u36;
         } else {
             gpa.free(c_u36);
-            const c_u36_fb = (try c36_ub.shieldUbAndCastsWithStats(gpa, cur, false)).code;
+            const c_u36_fb = (try p36_ub.shieldUbAndCastsWithStats(gpa, cur, false)).code;
             if (!std.mem.eql(u8, c_u36_fb, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u36_fb))) {
                 gpa.free(cur);
                 cur = c_u36_fb;
@@ -69236,15 +69236,15 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
 
-    // 13. Cycle 39 + Cycle 40: Zero-libc freestanding libm/stdlib/string/ctype synthesis, null-ptr canonicalization, & dead-helper GC
+    // 13. Pass + Pass: Zero-libc freestanding libm/stdlib/string/ctype synthesis, null-ptr canonicalization, & dead-helper GC
     {
-        const c_u40 = try c40_wasm.purifyWasmTotalityAst(gpa, cur);
+        const c_u40 = try p40_wasm.purifyWasmTotalityAst(gpa, cur);
         if (!std.mem.eql(u8, c_u40, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u40))) {
             gpa.free(cur);
             cur = c_u40;
         } else {
             gpa.free(c_u40);
-            const c_u39 = try c39_free.purifyFreestandingAst(gpa, cur);
+            const c_u39 = try p39_free.purifyFreestandingAst(gpa, cur);
             if (!std.mem.eql(u8, c_u39, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u39))) {
                 gpa.free(cur);
                 cur = c_u39;
@@ -69252,34 +69252,34 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
                 gpa.free(c_u39);
             }
         }
-        const c_u41 = try c41_mtu.purifyMultiTuWasmAst(gpa, cur);
+        const c_u41 = try p41_mtu.purifyMultiTuWasmAst(gpa, cur);
         if (!std.mem.eql(u8, c_u41, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u41))) {
             gpa.free(cur);
             cur = c_u41;
         } else {
             gpa.free(c_u41);
         }
-        const c_u42 = try c42_simd.purifySimdArenaAst(gpa, cur);
+        const c_u42 = try p42_simd.purifySimdArenaAst(gpa, cur);
         if (!std.mem.eql(u8, c_u42, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u42))) {
             gpa.free(cur);
             cur = c_u42;
         } else {
             gpa.free(c_u42);
         }
-        const c_u43 = try c43_memfs.purifyGouraudSimdAndMemfsAst(gpa, cur);
+        const c_u43 = try p43_memfs.purifyGouraudSimdAndMemfsAst(gpa, cur);
         if (!std.mem.eql(u8, c_u43, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u43))) {
             gpa.free(cur);
             cur = c_u43;
         } else {
             gpa.free(c_u43);
         }
-        const c_u44 = try c44_pure.purifyGateEPurityAst(gpa, cur);
+        const c_u44 = try p44_pure.purifyGateEPurityAst(gpa, cur);
         if (!std.mem.eql(u8, c_u44, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u44))) {
             gpa.free(cur);
             cur = c_u44;
         } else {
             gpa.free(c_u44);
-            const r_u44_safe = try c44_pure.purifyGateEPurityAstWithStats(gpa, cur, false);
+            const r_u44_safe = try p44_pure.purifyGateEPurityAstWithStats(gpa, cur, false);
             if (!std.mem.eql(u8, r_u44_safe.code, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, r_u44_safe.code))) {
                 gpa.free(cur);
                 cur = r_u44_safe.code;
@@ -69287,13 +69287,13 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
                 gpa.free(r_u44_safe.code);
             }
         }
-        const c_u45 = try c45_sub250.purifyGateESub250Ast(gpa, cur);
+        const c_u45 = try p45_sub250.purifyGateESub250Ast(gpa, cur);
         if (!std.mem.eql(u8, c_u45, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u45))) {
             gpa.free(cur);
             cur = c_u45;
         } else {
             gpa.free(c_u45);
-            const r_u45_safe = try c45_sub250.purifyGateESub250AstWithStats(gpa, cur, false);
+            const r_u45_safe = try p45_sub250.purifyGateESub250AstWithStats(gpa, cur, false);
             if (!std.mem.eql(u8, r_u45_safe.code, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, r_u45_safe.code))) {
                 gpa.free(cur);
                 cur = r_u45_safe.code;
@@ -69303,88 +69303,88 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
         }
     }
     {
-        const c_u45_simd = try c45_simd.vectorizeRasterTexGradAst(gpa, cur);
+        const c_u45_simd = try p45_simd.vectorizeRasterTexGradAst(gpa, cur);
         if (!std.mem.eql(u8, c_u45_simd, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u45_simd))) {
             gpa.free(cur);
             cur = c_u45_simd;
         } else {
             gpa.free(c_u45_simd);
         }
-        const c_u46 = try c46_ctx.purifyNonContextSub150Ast(gpa, cur);
+        const c_u46 = try p46_ctx.purifyNonContextSub150Ast(gpa, cur);
         if (!std.mem.eql(u8, c_u46, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u46))) {
             gpa.free(cur);
             cur = c_u46;
         } else {
             gpa.free(c_u46);
         }
-        const c_u46_tile = try c46_tile.upgradeTinyGlTileZBufAst(gpa, cur);
+        const c_u46_tile = try p46_tile.upgradeTinyGlTileZBufAst(gpa, cur);
         if (!std.mem.eql(u8, c_u46_tile, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u46_tile))) {
             gpa.free(cur);
             cur = c_u46_tile;
         } else {
             gpa.free(c_u46_tile);
         }
-        const c_u54_pre = try c54_tail.purifyTailIdiomsAst(gpa, cur);
+        const c_u54_pre = try p54_tail.purifyTailIdiomsAst(gpa, cur);
         if (!std.mem.eql(u8, c_u54_pre, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u54_pre))) {
             gpa.free(cur);
             cur = c_u54_pre;
         } else {
             gpa.free(c_u54_pre);
         }
-        var c47_st: c47_n1012.C47Step1Stats = .{};
+        var p47_st: p47_n1012.C47Step1Stats = .{};
         const c_u47 = if (std.mem.indexOf(u8, cur, ": [*c]struct_") != null)
-            try c47_n1012.pass2PurifyAllExternBindingsAst(gpa, cur, &c47_st)
+            try p47_n1012.pass2PurifyAllExternBindingsAst(gpa, cur, &p47_st)
         else
-            try c47_n1012.purifyN12ZeroAst(gpa, cur);
+            try p47_n1012.purifyN12ZeroAst(gpa, cur);
         if (!std.mem.eql(u8, c_u47, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u47))) {
             gpa.free(cur);
             cur = c_u47;
         } else {
             gpa.free(c_u47);
         }
-        const c_u47_tgl = try c47_tgl.upgradeTinyGl32x32WasmAst(gpa, cur);
+        const c_u47_tgl = try p47_tgl.upgradeTinyGl32x32WasmAst(gpa, cur);
         if (!std.mem.eql(u8, c_u47_tgl, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u47_tgl))) {
             gpa.free(cur);
             cur = c_u47_tgl;
         } else {
             gpa.free(c_u47_tgl);
         }
-        const c_u48_zero = try c48_zero.purifyGateEZeroAst(gpa, cur);
+        const c_u48_zero = try p48_zero.purifyGateEZeroAst(gpa, cur);
         if (!std.mem.eql(u8, c_u48_zero, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u48_zero))) {
             gpa.free(cur);
             cur = c_u48_zero;
         } else {
             gpa.free(c_u48_zero);
         }
-        const c_u49_t3 = try c49_t3zero.purifyTier3ZeroAst(gpa, cur);
+        const c_u49_t3 = try p49_t3zero.purifyTier3ZeroAst(gpa, cur);
         if (!std.mem.eql(u8, c_u49_t3, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u49_t3))) {
             gpa.free(cur);
             cur = c_u49_t3;
         } else {
             gpa.free(c_u49_t3);
         }
-        const c_u50_prod = try c50_prod.purifyProdReposAst(gpa, cur);
+        const c_u50_prod = try p50_prod.purifyProdReposAst(gpa, cur);
         if (!std.mem.eql(u8, c_u50_prod, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u50_prod))) {
             gpa.free(cur);
             cur = c_u50_prod;
         } else {
             gpa.free(c_u50_prod);
         }
-        const c_u54_post = try c54_tail.purifyTailIdiomsAst(gpa, cur);
+        const c_u54_post = try p54_tail.purifyTailIdiomsAst(gpa, cur);
         if (!std.mem.eql(u8, c_u54_post, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u54_post))) {
             gpa.free(cur);
             cur = c_u54_post;
         } else {
             gpa.free(c_u54_post);
         }
-        const c_u48_simd = try c48_simd.upgradeTinyGlSimdDominationAst(gpa, cur);
+        const c_u48_simd = try p48_simd.upgradeTinyGlSimdDominationAst(gpa, cur);
         if (!std.mem.eql(u8, c_u48_simd, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u48_simd))) {
             gpa.free(cur);
             cur = c_u48_simd;
         } else {
             gpa.free(c_u48_simd);
         }
-        const c_u49_wasm = try c49_wasm.upgradeWasmSub1xAst(gpa, cur);
+        const c_u49_wasm = try p49_wasm.upgradeWasmSub1xAst(gpa, cur);
         if (!std.mem.eql(u8, c_u49_wasm, cur) and (try c29VerifyDualTargetSema(gpa, opt_rt, c_u49_wasm))) {
             gpa.free(cur);
             cur = c_u49_wasm;
@@ -69397,7 +69397,7 @@ fn c31PolishPureAbiSmells(gpa: Allocator, src_z: [:0]const u8, opt_rt: ?*GateRun
 }
 
 fn c62DemoteErrorLineFns(gpa: Allocator, src_z: [:0]const u8, stderr_txt: []const u8) ![:0]u8 {
-    // Cycle 66: First attempt surgical AST in-place Sema repairs (0 demotions!) for:
+    // Pass: First attempt surgical AST in-place Sema repairs (0 demotions!) for:
     //   1. `@ptrCast discards const qualifier` -> `@constCast(...)`
     //   2. `expected type '<IntT>', found 'bool'` -> `@as(<IntT>, @intFromBool(...))`
     //   3. `operator <op> not allowed for type '?*anyopaque'` -> `(@intFromPtr(a) <op> @intFromPtr(b))`
@@ -69635,15 +69635,15 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
     var cur: [:0]u8 = try gpa.dupeSentinel(u8, src_z, 0);
     errdefer gpa.free(cur);
 
-    // 1. Canonicalize Tier-2 parts 1..3 (including 4-arg `__assert_fail` -> `@panic`) on Vault C29 inputs
-    inline for ([_]u8{ 1, 2, 3 }) |c29_part| {
-        const c29_cand = try c29CanonicalizeTier2Part(gpa, cur, c29_part);
-        if (!std.mem.eql(u8, c29_cand, cur)) {
-            if (try c29VerifyDualTargetSema(gpa, rt, c29_cand)) {
+    // 1. Canonicalize Tier-2 parts 1..3 (including 4-arg `__assert_fail` -> `@panic`) on Tier-2 inputs
+    inline for ([_]u8{ 1, 2, 3 }) |p29_part| {
+        const p29_cand = try c29CanonicalizeTier2Part(gpa, cur, p29_part);
+        if (!std.mem.eql(u8, p29_cand, cur)) {
+            if (try c29VerifyDualTargetSema(gpa, rt, p29_cand)) {
                 gpa.free(cur);
-                cur = c29_cand;
-            } else if (c29_part == 2) {
-                const pruned_p2 = try c25VerifyOrPruneFailingFns(gpa, rt, cur, c29_cand);
+                cur = p29_cand;
+            } else if (p29_part == 2) {
+                const pruned_p2 = try c25VerifyOrPruneFailingFns(gpa, rt, cur, p29_cand);
                 if (try c29VerifyDualTargetSema(gpa, rt, pruned_p2)) {
                     gpa.free(cur);
                     cur = pruned_p2;
@@ -69651,10 +69651,10 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
                     gpa.free(pruned_p2);
                 }
             } else {
-                gpa.free(c29_cand);
+                gpa.free(p29_cand);
             }
         } else {
-            gpa.free(c29_cand);
+            gpa.free(p29_cand);
         }
     }
 
@@ -69699,14 +69699,14 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
 
     // 4. Lower `@as(T, expr) -> c2zAs(T, expr)` (`N04` reduction, zero C-ABI signature change)
     {
-        const c_as = try c30_passes.lowerAsCoercions(gpa, cur);
+        const c_as = try p30_passes.lowerAsCoercions(gpa, cur);
         if (!std.mem.eql(u8, c_as, cur)) {
             if (try c29VerifyDualTargetSema(gpa, rt, c_as)) {
                 gpa.free(cur);
                 cur = c_as;
             } else {
                 const base_as: [:0]u8 = if (std.mem.indexOf(u8, cur, "fn c2zAs(") == null) blk_ba: {
-                    const t_ba = try std.fmt.allocPrint(gpa, "{s}{s}", .{ c30_passes.c31_as_hdr, cur });
+                    const t_ba = try std.fmt.allocPrint(gpa, "{s}{s}", .{ p30_passes.p31_as_hdr, cur });
                     defer gpa.free(t_ba);
                     break :blk_ba try gpa.dupeSentinel(u8, t_ba, 0);
                 } else try gpa.dupeSentinel(u8, cur, 0);
@@ -69727,7 +69727,7 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
     // 5. Two-round typed cast lowering (`N03`/`N05`/`N06` reduction, zero C-ABI signature change)
     var rc_t1: usize = 0;
     while (rc_t1 < 2) : (rc_t1 += 1) {
-        const c_tc = try c30_passes.lowerTypedCastsInPureAbi(gpa, cur);
+        const c_tc = try p30_passes.lowerTypedCastsInPureAbi(gpa, cur);
         if (std.mem.eql(u8, c_tc, cur)) {
             gpa.free(c_tc);
             break;
@@ -69739,7 +69739,7 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
             var bh_tc: std.ArrayListUnmanaged(u8) = .empty;
             defer bh_tc.deinit(gpa);
             for ([_]usize{ 5, 6, 0, 1, 2, 3, 4 }) |ki| {
-                const hd = c30_passes.c31_cast_helper_defs[ki];
+                const hd = p30_passes.p31_cast_helper_defs[ki];
                 if (std.mem.indexOf(u8, cur, hd.check) == null and std.mem.indexOf(u8, c_tc, hd.check) != null) {
                     try bh_tc.appendSlice(gpa, hd.def);
                 }
@@ -69758,9 +69758,9 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
         }
     }
 
-    // 6. Cycle 32: Lower `c2zTruncInt` / `c2zBitCastInt` from `i128 @mod` to native `pub inline` `@truncate` / `@bitCast`
+    // 6. Pass: Lower `c2zTruncInt` / `c2zBitCastInt` from `i128 @mod` to native `pub inline` `@truncate` / `@bitCast`
     {
-        const c_tr1 = try c30_passes.upgradeTruncIntToNativeFastPath(gpa, cur);
+        const c_tr1 = try p30_passes.upgradeTruncIntToNativeFastPath(gpa, cur);
         if (!std.mem.eql(u8, c_tr1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_tr1))) {
             gpa.free(cur);
             cur = c_tr1;
@@ -69769,27 +69769,27 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
         }
     }
 
-    // 7. Cycle 32: Promote `c2zAllocFrame` to stack-register `c2zWithStack` + lower `c2zStep*` to iterative loops
+    // 7. Pass: Promote `c2zAllocFrame` to stack-register `c2zWithStack` + lower `c2zStep*` to iterative loops
     {
-        const c_sl1 = try c30_passes.promoteStackFramesAndLoopSteps(gpa, cur, true, true);
+        const c_sl1 = try p30_passes.promoteStackFramesAndLoopSteps(gpa, cur, true, true);
         if (!std.mem.eql(u8, c_sl1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_sl1))) {
             gpa.free(cur);
             cur = c_sl1;
         } else {
             gpa.free(c_sl1);
-            const c_sl1_b = try c30_passes.promoteStackFramesAndLoopSteps(gpa, cur, false, true);
+            const c_sl1_b = try p30_passes.promoteStackFramesAndLoopSteps(gpa, cur, false, true);
             if (!std.mem.eql(u8, c_sl1_b, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_sl1_b))) {
                 gpa.free(cur);
                 cur = c_sl1_b;
             } else {
                 gpa.free(c_sl1_b);
-                const c_sl1_a = try c30_passes.promoteStackFramesAndLoopSteps(gpa, cur, true, false);
+                const c_sl1_a = try p30_passes.promoteStackFramesAndLoopSteps(gpa, cur, true, false);
                 if (!std.mem.eql(u8, c_sl1_a, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_sl1_a))) {
                     gpa.free(cur);
                     cur = c_sl1_a;
                 } else {
                     gpa.free(c_sl1_a);
-                    const c_ws1 = try c30_passes.deduplicateWithStackIntoAllocFrame(gpa, cur);
+                    const c_ws1 = try p30_passes.deduplicateWithStackIntoAllocFrame(gpa, cur);
                     if (!std.mem.eql(u8, c_ws1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_ws1))) {
                         gpa.free(cur);
                         cur = c_ws1;
@@ -69801,9 +69801,9 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
         }
     }
 
-    // 8. Cycle 34: Human-grade structured SSA recovery on Track 1 C-ABI
+    // 8. Pass: Human-grade structured SSA recovery on Track 1 C-ABI
     {
-        const c_u34_1 = try c34_ssa.recoverStructuredSsa(gpa, cur);
+        const c_u34_1 = try p34_ssa.recoverStructuredSsa(gpa, cur);
         if (!std.mem.eql(u8, c_u34_1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_u34_1))) {
             gpa.free(cur);
             cur = c_u34_1;
@@ -69812,15 +69812,15 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
         }
     }
 
-    // 9. Cycle 36: Hardened memory-safety & UB sanitization on Track 1 C-ABI
+    // 9. Pass: Hardened memory-safety & UB sanitization on Track 1 C-ABI
     {
-        const c_u36_1 = try c36_ub.shieldUbAndCasts(gpa, cur);
+        const c_u36_1 = try p36_ub.shieldUbAndCasts(gpa, cur);
         if (!std.mem.eql(u8, c_u36_1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_u36_1))) {
             gpa.free(cur);
             cur = c_u36_1;
         } else {
             gpa.free(c_u36_1);
-            const c_u36_1b = (try c36_ub.shieldUbAndCastsWithStats(gpa, cur, false)).code;
+            const c_u36_1b = (try p36_ub.shieldUbAndCastsWithStats(gpa, cur, false)).code;
             if (!std.mem.eql(u8, c_u36_1b, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_u36_1b))) {
                 gpa.free(cur);
                 cur = c_u36_1b;
@@ -69830,15 +69830,15 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
         }
     }
 
-    // 10. Cycle 39 + Cycle 40: Freestanding libm/stdlib/string/ctype synthesis, null-ptr canonicalization, & dead-helper GC on Track 1
+    // 10. Pass + Pass: Freestanding libm/stdlib/string/ctype synthesis, null-ptr canonicalization, & dead-helper GC on Track 1
     {
-        const c_u40_1 = try c40_wasm.purifyWasmTotalityAst(gpa, cur);
+        const c_u40_1 = try p40_wasm.purifyWasmTotalityAst(gpa, cur);
         if (!std.mem.eql(u8, c_u40_1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_u40_1))) {
             gpa.free(cur);
             cur = c_u40_1;
         } else {
             gpa.free(c_u40_1);
-            const c_u39_1 = try c39_free.purifyFreestandingAst(gpa, cur);
+            const c_u39_1 = try p39_free.purifyFreestandingAst(gpa, cur);
             if (!std.mem.eql(u8, c_u39_1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_u39_1))) {
                 gpa.free(cur);
                 cur = c_u39_1;
@@ -69846,14 +69846,14 @@ fn c31PolishTrack1Smells(gpa: Allocator, rt: *GateRuntime, src_z: [:0]const u8) 
                 gpa.free(c_u39_1);
             }
         }
-        const c_u42_1 = try c42_simd.purifySimdArenaAst(gpa, cur);
+        const c_u42_1 = try p42_simd.purifySimdArenaAst(gpa, cur);
         if (!std.mem.eql(u8, c_u42_1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_u42_1))) {
             gpa.free(cur);
             cur = c_u42_1;
         } else {
             gpa.free(c_u42_1);
         }
-        const c_u43_1 = try c43_memfs.purifyGouraudSimdAndMemfsAst(gpa, cur);
+        const c_u43_1 = try p43_memfs.purifyGouraudSimdAndMemfsAst(gpa, cur);
         if (!std.mem.eql(u8, c_u43_1, cur) and (try c29VerifyDualTargetSema(gpa, rt, c_u43_1))) {
             gpa.free(cur);
             cur = c_u43_1;
@@ -69899,11 +69899,11 @@ pub const C30VerifyUnitResult = struct {
     shim_code: [:0]u8,
 };
 
-pub fn c30RunPureAbiVerifyOnVaultUnit(
+pub fn c30RunPureAbiVerifyOnUnit(
     gpa: Allocator,
     io: std.Io,
     unit_id: []const u8,
-    vault_src_z: [:0]const u8,
+    unit_src_z: [:0]const u8,
     work_dir: []const u8,
     local_cache_dir: []const u8,
     global_cache_dir: []const u8,
@@ -69934,8 +69934,8 @@ pub fn c30RunPureAbiVerifyOnVaultUnit(
     };
     defer rt.deinit();
 
-    const pre_aud = try audit.auditSource(gpa, vault_src_z);
-    const pol_t1 = try c30_passes.polishTier2Track1AndCommon(gpa, vault_src_z, @ptrCast(&rt), c30VerifyDualSemaBridge);
+    const pre_aud = try audit.auditSource(gpa, unit_src_z);
+    const pol_t1 = try p30_passes.polishTier2Track1AndCommon(gpa, unit_src_z, @ptrCast(&rt), c30VerifyDualSemaBridge);
     defer gpa.free(pol_t1);
 
     const core_fname = try std.fmt.allocPrint(gpa, "{s}.zig", .{unit_id});
@@ -69945,7 +69945,7 @@ pub fn c30RunPureAbiVerifyOnVaultUnit(
     const dual_ok = try c29VerifyDualTargetSema(gpa, &rt, pure_out.core_code);
     const shim_ok = shim_z.len > 0 and (try c29VerifyShimCompiles(gpa, &rt, pure_out.core_code, shim_z, core_fname));
     const post_aud = try audit.auditSource(gpa, pure_out.core_code);
-    const lvars = try c30_passes.countFnLocalVars(gpa, pure_out.core_code);
+    const lvars = try p30_passes.countFnLocalVars(gpa, pure_out.core_code);
 
     return .{
         .pre_hits = pre_aud.totalHits(),
@@ -69998,7 +69998,7 @@ fn c31CheckSingleTargetDeclSema(
     try env_map.put("ZIG_LOCAL_CACHE_DIR", rt.local_cache_dir);
 
     rt.seq += 1;
-    const probe_p = try std.fmt.allocPrint(a, "{s}/c31_sema_{d}.zig", .{ rt.work_dir, rt.seq });
+    const probe_p = try std.fmt.allocPrint(a, "{s}/p31_sema_{d}.zig", .{ rt.work_dir, rt.seq });
     const full_p = try std.fmt.allocPrint(a, "{s}\n{s}\n", .{ src_z, DECL_SEMA_FOOTER });
     try std.Io.Dir.cwd().writeFile(rt.io, .{ .sub_path = probe_p, .data = full_p });
     defer noteBestEffortErr(std.Io.Dir.cwd().deleteFile(rt.io, probe_p));
@@ -70006,7 +70006,7 @@ fn c31CheckSingleTargetDeclSema(
     var argv_list: std.ArrayListUnmanaged([]const u8) = .empty;
     try argv_list.appendSlice(a, &.{ rt.zig_bin, "build-obj", "-fno-emit-bin", "-j1", "-target", target_triple });
     if (std.mem.startsWith(u8, target_triple, "wasm32")) {
-        try argv_list.append(a, "-mcpu=" ++ c42_simd.WASM32_RELAXED_SIMD_MCPU);
+        try argv_list.append(a, "-mcpu=" ++ p42_simd.WASM32_RELAXED_SIMD_MCPU);
     }
     if (link_libc) try argv_list.append(a, "-lc");
     try argv_list.append(a, probe_p);
@@ -70042,11 +70042,11 @@ pub const C31DualTrackUnitResult = struct {
     t2_shim_code: [:0]u8,
 };
 
-pub fn c31EvalBothTracksOnVaultUnit(
+pub fn c31EvalBothTracksOnUnit(
     gpa: Allocator,
     io: std.Io,
     unit_id: []const u8,
-    vault_src_z: [:0]const u8,
+    unit_src_z: [:0]const u8,
     work_dir: []const u8,
     local_cache_dir: []const u8,
     global_cache_dir: []const u8,
@@ -70077,10 +70077,10 @@ pub fn c31EvalBothTracksOnVaultUnit(
     };
     defer rt.deinit();
 
-    const pre_aud = try audit.auditSource(gpa, vault_src_z);
-    const pre_lvars = try c30_passes.countFnLocalVars(gpa, vault_src_z);
+    const pre_aud = try audit.auditSource(gpa, unit_src_z);
+    const pre_lvars = try p30_passes.countFnLocalVars(gpa, unit_src_z);
 
-    const pol_t1 = try c30_passes.polishTier2Track1AndCommon(gpa, vault_src_z, @ptrCast(&rt), c30VerifyDualSemaBridge);
+    const pol_t1 = try p30_passes.polishTier2Track1AndCommon(gpa, unit_src_z, @ptrCast(&rt), c30VerifyDualSemaBridge);
     defer gpa.free(pol_t1);
 
     // Gate B (Track 1 C-ABI)
@@ -70089,7 +70089,7 @@ pub fn c31EvalBothTracksOnVaultUnit(
     const t1_x86_ok = try c31CheckSingleTargetDeclSema(gpa, &rt, t1_code, "x86_64-linux-gnu", true);
     const t1_wasm_ok = try c31CheckSingleTargetDeclSema(gpa, &rt, t1_code, "wasm32-freestanding", false);
     const t1_aud = try audit.auditSource(gpa, t1_code);
-    const t1_lvars = try c30_passes.countFnLocalVars(gpa, t1_code);
+    const t1_lvars = try p30_passes.countFnLocalVars(gpa, t1_code);
 
     // Gate E (Track 2 Pure-Zig ABI + C-ABI Shim)
     const core_fname = try std.fmt.allocPrint(gpa, "{s}.zig", .{unit_id});
@@ -70100,7 +70100,7 @@ pub fn c31EvalBothTracksOnVaultUnit(
     const t2_wasm_ok = try c31CheckSingleTargetDeclSema(gpa, &rt, pure_out.core_code, "wasm32-freestanding", false);
     const t2_shim_ok = shim_z.len > 0 and (try c29VerifyShimCompiles(gpa, &rt, pure_out.core_code, shim_z, core_fname));
     const t2_aud = try audit.auditSource(gpa, pure_out.core_code);
-    const t2_lvars = try c30_passes.countFnLocalVars(gpa, pure_out.core_code);
+    const t2_lvars = try p30_passes.countFnLocalVars(gpa, pure_out.core_code);
 
     return .{
         .pre_aud = pre_aud,

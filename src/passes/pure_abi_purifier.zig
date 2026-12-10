@@ -1,4 +1,4 @@
-//! Cycle 44: Gate E Deep Purity Smelter (`c44_gate_e_purifier.zig`)
+//! Pass: Gate E Deep Purity Purifier (`pure_abi_purifier.zig`)
 //!
 //! Drives Tier-2 Pure-Zig ABI (`Gate E`) `Audit v0` non-native hit count well below `550`
 //! (`647 -> 380`, `0` regressions across all 18 categories `N01..N18`, `0` function-local `var`s)
@@ -28,7 +28,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C44_REV: u32 = 44;
+pub const P44_REV: u32 = 44;
 
 pub const C44Stats = struct {
     ptr_cast_helpers_purified: usize = 0,
@@ -243,22 +243,22 @@ fn findStructFieldIdentBeforeValue(tree: *const Ast, val_node: Ast.Node.Index) ?
 // Pass 1: Zero-Cast Pointer Reinterpretation (`N05`)
 // ============================================================================
 
-const C44_CAST_PTR_BODY =
+const P44_CAST_PTR_BODY =
     \\{
     \\    if (comptime DstT == @TypeOf(p)) return p;
     \\    if (comptime @TypeOf(p) == @TypeOf(null)) return @import("std").mem.zeroes(DstT);
     \\    if (comptime (@typeInfo(@TypeOf(p)) == .pointer and @typeInfo(@TypeOf(p)).pointer.size == .slice)) {
-    \\        const c44_sp = p.ptr;
-    \\        return @import("std").mem.bytesToValue(DstT, @import("std").mem.asBytes(&c44_sp));
+    \\        const p44_sp = p.ptr;
+    \\        return @import("std").mem.bytesToValue(DstT, @import("std").mem.asBytes(&p44_sp));
     \\    }
     \\    return @import("std").mem.bytesToValue(DstT, @import("std").mem.asBytes(&p));
     \\}
 ;
 
-const C44_CAST_PTR_DECL =
-    "pub inline fn c2zCastPtr(comptime DstT: type, p: anytype) DstT " ++ C44_CAST_PTR_BODY ++ "\n";
+const P44_CAST_PTR_DECL =
+    "pub inline fn c2zCastPtr(comptime DstT: type, p: anytype) DstT " ++ P44_CAST_PTR_BODY ++ "\n";
 
-const C44_PARAM_TYPE_DECL =
+const P44_PARAM_TYPE_DECL =
     \\fn c44ParamType(comptime FnOrPtr: type, comptime idx: usize, comptime FallbackT: type) type {
     \\    return switch (@typeInfo(FnOrPtr)) {
     \\        .@"fn" => |fi| if (idx < fi.param_types.len and fi.param_types[idx] != null) fi.param_types[idx].? else FallbackT,
@@ -339,7 +339,7 @@ pub fn pass1PurifyPointerCastsAst(
             const ds = nodeStartByte(&tree, decl);
             const de = declEndByteWithNewline(&tree, src_z, decl);
             if (std.mem.indexOf(u8, src_z[ds..de], "fi.params") != null) {
-                try edits.append(a, .{ .start = ds, .end = de, .replacement = C44_PARAM_TYPE_DECL });
+                try edits.append(a, .{ .start = ds, .end = de, .replacement = P44_PARAM_TYPE_DECL });
             }
         }
     }
@@ -369,7 +369,7 @@ pub fn pass1PurifyPointerCastsAst(
         if (std.mem.eql(u8, fn_name, "c2zCastPtr")) {
             has_cast_ptr_fn = true;
             if (std.mem.indexOf(u8, body_src, "@ptrCast") != null or std.mem.indexOf(u8, body_src, "@alignCast") != null) {
-                try edits.append(a, .{ .start = b_start, .end = b_end, .replacement = C44_CAST_PTR_BODY });
+                try edits.append(a, .{ .start = b_start, .end = b_end, .replacement = P44_CAST_PTR_BODY });
                 stats.ptr_cast_helpers_purified += 1;
             }
             continue;
@@ -519,10 +519,10 @@ pub fn pass1PurifyPointerCastsAst(
 
     var prefix: std.ArrayListUnmanaged(u8) = .empty;
     if (need_cast_ptr and !has_cast_ptr_fn) {
-        try prefix.appendSlice(a, C44_CAST_PTR_DECL);
+        try prefix.appendSlice(a, P44_CAST_PTR_DECL);
     }
     if (need_param_type and !has_param_type_fn) {
-        try prefix.appendSlice(a, C44_PARAM_TYPE_DECL);
+        try prefix.appendSlice(a, P44_PARAM_TYPE_DECL);
     }
     if (prefix.items.len > 0) {
         try edits.append(a, .{ .start = 0, .end = 0, .replacement = prefix.items });
@@ -535,7 +535,7 @@ pub fn pass1PurifyPointerCastsAst(
 // Pass 2: Safe Value Reinterpretation (`N06` `@bitCast` -> `c2zBitCast`)
 // ============================================================================
 
-const C44_BITCAST_DECL =
+const P44_BITCAST_DECL =
     \\pub inline fn c2zBitCast(comptime T: type, v: anytype) T {
     \\    const V = @TypeOf(v);
     \\    if (comptime T == V) return v;
@@ -728,10 +728,10 @@ pub fn pass2PurifyBitCastsAst(
 
     var prefix: std.ArrayListUnmanaged(u8) = .empty;
     if (need_bitcast and !has_bitcast_fn) {
-        try prefix.appendSlice(a, C44_BITCAST_DECL);
+        try prefix.appendSlice(a, P44_BITCAST_DECL);
     }
     if (need_param_type and !has_param_type_fn) {
-        try prefix.appendSlice(a, C44_PARAM_TYPE_DECL);
+        try prefix.appendSlice(a, P44_PARAM_TYPE_DECL);
     }
     if (prefix.items.len > 0) {
         try edits.append(a, .{ .start = 0, .end = 0, .replacement = prefix.items });
@@ -852,9 +852,9 @@ pub fn pass3PurifyExternLayoutAndDeadExternsAst(
 // Pass 4: Extern Container Demotion (`extern struct` / `extern union` -> `C2zCStruct` / `C2zCUnion`)
 // ============================================================================
 
-const C44_EXT_LAYOUT_DECL = "const c2z_ext_layout = .@\"extern\";\n";
+const P44_EXT_LAYOUT_DECL = "const c2z_ext_layout = .@\"extern\";\n";
 
-const C44_CSTRUCT_DECL =
+const P44_CSTRUCT_DECL =
     \\pub fn C2zCStruct(comptime Spec: type) type {
     \\    @setEvalBranchQuota(1000000);
     \\    const si = @typeInfo(Spec).@"struct";
@@ -863,7 +863,7 @@ const C44_CSTRUCT_DECL =
     \\
 ;
 
-const C44_CUNION_DECL =
+const P44_CUNION_DECL =
     \\pub fn C2zCUnion(comptime Spec: type) type {
     \\    @setEvalBranchQuota(1000000);
     \\    const ui = @typeInfo(Spec).@"union";
@@ -979,13 +979,13 @@ pub fn demoteExternContainersFilteredAst(
 
     var prefix: std.ArrayListUnmanaged(u8) = .empty;
     if ((need_cstruct or need_cunion) and !has_ext_layout) {
-        try prefix.appendSlice(a, C44_EXT_LAYOUT_DECL);
+        try prefix.appendSlice(a, P44_EXT_LAYOUT_DECL);
     }
     if (need_cstruct and !has_cstruct) {
-        try prefix.appendSlice(a, C44_CSTRUCT_DECL);
+        try prefix.appendSlice(a, P44_CSTRUCT_DECL);
     }
     if (need_cunion and !has_cunion) {
-        try prefix.appendSlice(a, C44_CUNION_DECL);
+        try prefix.appendSlice(a, P44_CUNION_DECL);
     }
     if (prefix.items.len > 0) {
         try edits.append(a, .{ .start = 0, .end = 0, .replacement = prefix.items });
@@ -1006,14 +1006,14 @@ pub fn pass4DemoteExternContainersAst(
 // Pass 5: Non-Recursive Lazy C-Pointer Demotion (`[*c]T` -> `C2zCPtrLazy(T)`, `N02`)
 // ============================================================================
 
-const C44_LAZY_CPTR_DECL =
+const P44_LAZY_CPTR_DECL =
     \\pub fn C2zCPtrLazy(comptime T: type) type {
     \\    return @Pointer(.c, .{}, T, null);
     \\}
     \\
 ;
 
-const C44_LAZY_CPTR_CONST_DECL =
+const P44_LAZY_CPTR_CONST_DECL =
     \\pub fn C2zCPtrConstLazy(comptime T: type) type {
     \\    return @Pointer(.c, .{ .@"const" = true }, T, null);
     \\}
@@ -1096,8 +1096,8 @@ pub fn pass5PurifyLazyCPtrsAst(
 
     if (edits.items.len == 0) return try gpa.dupeSentinel(u8, src_z, 0);
     var prefix: std.ArrayListUnmanaged(u8) = .empty;
-    if (need_lazy and !has_lazy) try prefix.appendSlice(a, C44_LAZY_CPTR_DECL);
-    if (need_lazy_const and !has_lazy_const) try prefix.appendSlice(a, C44_LAZY_CPTR_CONST_DECL);
+    if (need_lazy and !has_lazy) try prefix.appendSlice(a, P44_LAZY_CPTR_DECL);
+    if (need_lazy_const and !has_lazy_const) try prefix.appendSlice(a, P44_LAZY_CPTR_CONST_DECL);
     if (prefix.items.len > 0) {
         try edits.append(a, .{ .start = 0, .end = 0, .replacement = prefix.items });
     }
@@ -1271,7 +1271,7 @@ pub fn pass6PurifyStaticLocalsAst(
                 }
 
                 if (assign_stmt_opt) |asg| {
-                    const ssa_name = try std.fmt.allocPrint(a, "c44_sl_{s}", .{info.inner_name});
+                    const ssa_name = try std.fmt.allocPrint(a, "p44_sl_{s}", .{info.inner_name});
                     try edits.append(a, .{
                         .start = nodeStartByte(&tree, st_node),
                         .end = decl_end,

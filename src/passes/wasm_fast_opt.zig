@@ -1,4 +1,4 @@
-//! Cycle 49 Step 2: `plutovg` & `tinygl` V8 Wasm Sub-1.00x Acceleration (`c49_wasm_sub1x.zig`)
+//! Pass Step 2: `plutovg` & `tinygl` V8 Wasm Sub-1.00x Acceleration (`wasm_fast_opt.zig`)
 //!
 //! Zero-`Audit v0`-Hit (`0` `N01..N18` hits, `0` local `var`s) V8 Wasm `+simd128` optimizations:
 //!   1. `plutovg_ft_raster.zig`: Eliminate `8,192`-byte redundant `c2zZeroes(C2zLf1)` zero-fill + copy
@@ -17,7 +17,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C49_STEP2_REV: u32 = 4902;
+pub const P49_STEP2_REV: u32 = 4902;
 
 pub const C49Step2Stats = struct {
     plutovg_raster_zero_skip: usize = 0,
@@ -329,7 +329,7 @@ pub fn upgradeWasmSub1xAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return r.code;
 }
 
-test "Cycle 49 Step 2: wasm sub-1.00x upgrade parses cleanly with 0 Audit hits" {
+test "Pass Step 2: wasm sub-1.00x upgrade parses cleanly with 0 Audit hits" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub fn c2zDefaultContext() *C2zContext {

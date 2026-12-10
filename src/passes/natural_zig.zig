@@ -1,4 +1,4 @@
-//! Cycle 61 (Operation True-Zig): Natural-Zig Unwrapper & Disguise Auditor (`c61_natural_zig.zig`).
+//! Pass (Operation True-Zig): Natural-Zig Unwrapper & Disguise Auditor (`p61_natural_zig.zig`).
 //! Addresses wrapper-macro smell disguises by unwrapping comptime-indirection wrappers back into
 //! authentic, idiomatic Zig (`extern struct`, `extern union`, `[*c]T`, `?*const fn(...) callconv(.c)`,
 //! `@ptrCast(@alignCast(...))`, `std.mem.zeroes`, `@as`) and auditing wrapper counts transparently.
@@ -439,7 +439,7 @@ pub fn unwrapDisguiseMacrosAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return cand;
 }
 
-test "c61_natural_zig: unwraps C2zCStruct, C2zCUnion, C2zCPtr, C2zCFn, and bytesToValue ptr casts to natural Zig" {
+test "p61_natural_zig: unwraps C2zCStruct, C2zCUnion, C2zCPtr, C2zCFn, and bytesToValue ptr casts to natural Zig" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\const c2z_ext_layout = @typeInfo(extern struct {}).@"struct".layout;

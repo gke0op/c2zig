@@ -1,7 +1,7 @@
-//! Cycle 34: Human-Grade Structured SSA Recovery (`c34_ssa_unframe.zig`)
+//! Pass: Human-Grade Structured SSA Recovery (`ssa_unframe.zig`)
 //!
 //! Pure-Zig 0.17 AST-verified post-pass that recovers clean, human-readable Zig from
-//! Cycle 31/32 framed SSA/loop outputs while strictly preserving `0` function-local `var`s:
+//! Pass framed SSA/loop outputs while strictly preserving `0` function-local `var`s:
 //!   1. Pass 1 (`pruneDeadBranchesAndUnreachableReturns`):
 //!      - Removes dead `if (!(true)) return [expr];` guards from `do { ... } while` loops
 //!      - Removes empty `if (false) {}` no-op branches
@@ -25,7 +25,7 @@ const Allocator = std.mem.Allocator;
 const sota = @import("sota_engine.zig");
 const c30 = @import("pointer_lift.zig");
 
-pub const C34_REV: u32 = 34;
+pub const P34_REV: u32 = 34;
 
 pub const C34Stats = struct {
     dead_guards_removed: usize = 0,
@@ -1116,7 +1116,7 @@ fn unframeSingleAssignStackFrames(gpa: Allocator, src_z: [:0]const u8, stats: *C
     return (try renderEdits(gpa, a, src_z, eds.items)) orelse try gpa.dupeSentinel(u8, src_z, 0);
 }
 
-/// Run a single Cycle 34 SSA recovery sub-pass (`0..5`) for fine-grained Sema-gated fallback.
+/// Run a single Pass SSA recovery sub-pass (`0..5`) for fine-grained Sema-gated fallback.
 pub fn recoverStructuredSsaSinglePass(gpa: Allocator, src_z: [:0]const u8, pass_idx: u8, stats_out: ?*C34Stats) ![:0]u8 {
     var st: C34Stats = .{};
     var cur: [:0]u8 = try gpa.dupeSentinel(u8, src_z, 0);
@@ -1163,7 +1163,7 @@ pub fn recoverStructuredSsaSinglePass(gpa: Allocator, src_z: [:0]const u8, pass_
     return cur;
 }
 
-/// Top-level Cycle 34 Structured SSA Recovery pipeline.
+/// Top-level Pass Structured SSA Recovery pipeline.
 pub fn recoverStructuredSsaEx(gpa: Allocator, src_z: [:0]const u8, stats_out: ?*C34Stats) ![:0]u8 {
     var st: C34Stats = .{};
     var cur: [:0]u8 = try gpa.dupeSentinel(u8, src_z, 0);

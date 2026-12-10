@@ -1,5 +1,5 @@
-//! Cycle 48 Step 1: Gate E Absolute Zero (`31 -> 0` Audit v0 Hits, `18/18` Zero Categories)
-//! (`c48_gate_e_zero.zig`)
+//! Pass Step 1: Gate E Absolute Zero (`31 -> 0` Audit v0 Hits, `18/18` Zero Categories)
+//! (`pure_abi_zero.zig`)
 //!
 //! Eliminates the final `31` residual `Audit v0` hits across the 70-library Tier-2 Pure-Zig ABI corpus:
 //!   - Pass 1 (`N02`: `28 -> 0`): Lifts residual self-referential `[*c]T`, `[*c]const T`, and `[*c][*c]T`
@@ -14,7 +14,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C48_GATE_E_ZERO_REV: u32 = 4801;
+pub const P48_GATE_E_ZERO_REV: u32 = 4801;
 
 pub const C48Step1Stats = struct {
     n02_cptrs_lifted: usize = 0,
@@ -277,7 +277,7 @@ pub fn purifyGateEZeroAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return r.code;
 }
 
-test "Cycle 48 Step 1: N02, N04, and N08 elimination reaches literal 0 Audit v0 hits" {
+test "Pass Step 1: N02, N04, and N08 elimination reaches literal 0 Audit v0 hits" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const Node = struct {

@@ -1,5 +1,5 @@
-//! Cycle 47 Step 1: Total Elimination of `N10` (`38 -> 0`) and `N12` (`65 -> 0`) in Gate E
-//! (`c47_eliminate_n10_n12.zig`).
+//! Pass Step 1: Total Elimination of `N10` (`38 -> 0`) and `N12` (`65 -> 0`) in Gate E
+//! (`static_extern_elim.zig`).
 //!
 //! Drives Tier-2 Pure-Zig ABI (`Gate E`, `70/70` modules) from `138` hits down to `<= 35` hits
 //! (`N10 = 0`, `N12 = 0`, `15/18` `Audit v0` categories at literal `0`, `0` function-local `var`s,
@@ -19,7 +19,7 @@ const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 const c46 = @import("context_hoist.zig");
 
-pub const C47_STEP1_REV: u32 = 4701;
+pub const P47_STEP1_REV: u32 = 4701;
 
 pub const C47Step1Stats = struct {
     extern_structs_demoted: usize = 0,
@@ -152,7 +152,7 @@ pub fn pass1DemoteExternStructsAst(
     // Targeted LZ4_stream_t padding-union -> size-preserving struct so `struct_LZ4_stream_t_internal` can be plain `struct`
     const lz4_union_old = "pub const union_LZ4_stream_u = C2zCUnion(union {\n    minStateSize: [16416]u8,\n    internal_donotuse: LZ4_stream_t_internal,\n});";
     if (std.mem.indexOf(u8, buf, lz4_union_old) != null) {
-        const lz4_union_new = "pub const union_LZ4_stream_u = struct {\n    internal_donotuse: LZ4_stream_t_internal = .{},\n    _c47_pad: [16416 - @sizeOf(LZ4_stream_t_internal)]u8 = @splat(0),\n};";
+        const lz4_union_new = "pub const union_LZ4_stream_u = struct {\n    internal_donotuse: LZ4_stream_t_internal = .{},\n    _p47_pad: [16416 - @sizeOf(LZ4_stream_t_internal)]u8 = @splat(0),\n};";
         _ = try replaceAllInPlace(gpa, &buf, lz4_union_old, lz4_union_new);
     }
     // In Zig 0.17, pointers to plain `struct` are valid in `callconv(.c)` functions;
@@ -182,9 +182,9 @@ const PURE_C2Z_EXT_SYM_FN =
     "    @setEvalBranchQuota(1000000);\n" ++
     "    const FnT = @Fn(Params, &@splat(.{}), R, c2z_c_attrs);\n" ++
     "    const rootMod = @import(\"root\");\n" ++
-    "    if (comptime @hasDecl(rootMod, \"c42_companion\")) {\n" ++
-    "        if (comptime @hasDecl(rootMod.c42_companion, nm)) {\n" ++
-    "            const fp = &@field(rootMod.c42_companion, nm);\n" ++
+    "    if (comptime @hasDecl(rootMod, \"p42_companion\")) {\n" ++
+    "        if (comptime @hasDecl(rootMod.p42_companion, nm)) {\n" ++
+    "            const fp = &@field(rootMod.p42_companion, nm);\n" ++
     "            return @import(\"std\").mem.bytesToValue(*const FnT, @import(\"std\").mem.asBytes(&fp));\n" ++
     "        }\n" ++
     "    }\n" ++
@@ -226,9 +226,9 @@ const PURE_C2Z_EXT_SYM_FN =
 const PURE_C2Z_EXT_VAR_FN =
     "fn c2zExtVar(comptime T: type, comptime nm: [:0]const u8) *T {\n" ++
     "    const rootMod = @import(\"root\");\n" ++
-    "    if (comptime @hasDecl(rootMod, \"c42_companion\")) {\n" ++
-    "        if (comptime @hasDecl(rootMod.c42_companion, nm)) {\n" ++
-    "            const vp = &@field(rootMod.c42_companion, nm);\n" ++
+    "    if (comptime @hasDecl(rootMod, \"p42_companion\")) {\n" ++
+    "        if (comptime @hasDecl(rootMod.p42_companion, nm)) {\n" ++
+    "            const vp = &@field(rootMod.p42_companion, nm);\n" ++
     "            return @import(\"std\").mem.bytesToValue(*T, @import(\"std\").mem.asBytes(&vp));\n" ++
     "        }\n" ++
     "    }\n" ++
@@ -331,7 +331,7 @@ pub fn upgradeShimForContextV47(
     globals: []const c46.HoistedGlobal,
     stats: *c46.C46Stats,
 ) ![]u8 {
-    if (std.mem.indexOf(u8, shim_src, "c46_c_abi_ctx") != null) {
+    if (std.mem.indexOf(u8, shim_src, "p46_c_abi_ctx") != null) {
         return try gpa.dupe(u8, shim_src);
     }
 
@@ -342,7 +342,7 @@ pub fn upgradeShimForContextV47(
         const discard_pat = try std.fmt.allocPrint(gpa, "_ = &__core.{s};", .{g.name});
         defer gpa.free(discard_pat);
         if (std.mem.indexOf(u8, cur, discard_pat) != null) {
-            const repl = try std.fmt.allocPrint(gpa, "_ = &c46_c_abi_ctx.{s};", .{g.name});
+            const repl = try std.fmt.allocPrint(gpa, "_ = &p46_c_abi_ctx.{s};", .{g.name});
             defer gpa.free(repl);
             const next_s = try std.mem.replaceOwned(u8, gpa, cur, discard_pat, repl);
             gpa.free(cur);
@@ -351,7 +351,7 @@ pub fn upgradeShimForContextV47(
         const exp_pat = try std.fmt.allocPrint(gpa, "&__core.{s}", .{g.name});
         defer gpa.free(exp_pat);
         if (std.mem.indexOf(u8, cur, exp_pat) != null) {
-            const exp_repl = try std.fmt.allocPrint(gpa, "&c46_c_abi_ctx.{s}", .{g.name});
+            const exp_repl = try std.fmt.allocPrint(gpa, "&p46_c_abi_ctx.{s}", .{g.name});
             defer gpa.free(exp_repl);
             const next_s = try std.mem.replaceOwned(u8, gpa, cur, exp_pat, exp_repl);
             gpa.free(cur);
@@ -361,15 +361,15 @@ pub fn upgradeShimForContextV47(
 
     const footer = try std.fmt.allocPrint(
         gpa,
-        "\n// Cycle 47: Hoisted C-ABI Module & Scratch Context Instance\n" ++
-            "pub var c46_c_abi_ctx: __core.C2zContext = .{{}};\n" ++
-            "pub var c46_active_ctx: ?*__core.C2zContext = null;\n" ++
+        "\n// Pass: Hoisted C-ABI Module & Scratch Context Instance\n" ++
+            "pub var p46_c_abi_ctx: __core.C2zContext = .{{}};\n" ++
+            "pub var p46_active_ctx: ?*__core.C2zContext = null;\n" ++
             "pub inline fn c46GetContext_{s}(comptime _: void) *__core.C2zContext {{\n" ++
-            "    return c46_active_ctx orelse &c46_c_abi_ctx;\n" ++
+            "    return p46_active_ctx orelse &p46_c_abi_ctx;\n" ++
             "}}\n" ++
             "pub inline fn c46SwapContext_{s}(next_ctx: ?*__core.C2zContext) ?*__core.C2zContext {{\n" ++
-            "    const prev = c46_active_ctx;\n" ++
-            "    c46_active_ctx = next_ctx;\n" ++
+            "    const prev = p46_active_ctx;\n" ++
+            "    p46_active_ctx = next_ctx;\n" ++
             "    return prev;\n" ++
             "}}\n",
         .{ uid, uid },
@@ -446,7 +446,7 @@ pub fn pass3PrepFinalN10Ast(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     errdefer gpa.free(buf);
     var changed = false;
 
-    // 1. `libfixmath_trig.zig`: already has `C2zContext` + `c2zBody0WithContext`; store `c47_ws: C2zFrame0` directly in `C2zContext` (zero casts!)
+    // 1. `libfixmath_trig.zig`: already has `C2zContext` + `c2zBody0WithContext`; store `p47_ws: C2zFrame0` directly in `C2zContext` (zero casts!)
     if (std.mem.indexOf(u8, buf, "pub const C2zContext = struct {") != null and
         std.mem.indexOf(u8, buf, "return c2zWithStack(C2zFrame0, fix16_t, c2zZeroes(C2zFrame0), .{ inY, inX }, c2zBody0);") != null)
     {
@@ -455,13 +455,13 @@ pub fn pass3PrepFinalN10Ast(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
             gpa,
             &buf,
             "pub const C2zContext = struct {\n",
-            "pub const C2zContext = struct {\n    c47_ws: C2zFrame0 = c2zZeroes(C2zFrame0),\n",
+            "pub const C2zContext = struct {\n    p47_ws: C2zFrame0 = c2zZeroes(C2zFrame0),\n",
         );
         _ = try replaceAllInPlace(
             gpa,
             &buf,
             "return c2zWithStack(C2zFrame0, fix16_t, c2zZeroes(C2zFrame0), .{ inY, inX }, c2zBody0);",
-            "c2z_ctx.c47_ws = c2zZeroes(C2zFrame0);\n    return c2zBody0WithContext(c2z_ctx, &c2z_ctx.c47_ws, inY, inX);",
+            "c2z_ctx.p47_ws = c2zZeroes(C2zFrame0);\n    return c2zBody0WithContext(c2z_ctx, &c2z_ctx.p47_ws, inY, inX);",
         );
         changed = true;
     }
@@ -593,7 +593,7 @@ pub fn purifyN12ZeroAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return s2;
 }
 
-test "Cycle 47 Step 1: N12 extern struct & @extern purification hits 0 N12 with 0 regressions" {
+test "Pass Step 1: N12 extern struct & @extern purification hits 0 N12 with 0 regressions" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\const c2z_c_cc: @import("std").builtin.CallingConvention = .c;

@@ -1,4 +1,4 @@
-//! smelt_sota.zig — Deterministic, Assayer-Sound `std.zig.Ast` & `Ast.Render.Fixups` SOTA Smelter
+//! sota_engine.zig — Deterministic, Assayer-Sound `std.zig.Ast` & `Ast.Render.Fixups` SOTA Purifier
 //!
 //! 100%-deterministic AST transformation & delta-debugging engine for `c2zig`:
 //!   0. `eliminateDeadAddrDiscards` & `liftCIntTypes`: Strips redundant `zig translate-c` `_ = &x;`
@@ -2908,10 +2908,10 @@ fn passDemoteVarsAndCanonicalizeLoops(
 }
 
 
-/// Pure in-RAM speculative smelter pass (`0` compiler spawns!): applies `c_int` type lift,
+/// Pure in-RAM speculative purifier pass (`0` compiler spawns!): applies `c_int` type lift,
 /// `var NAME = @as(T, E)` promotion, `canon_v06`, Pass 2A + Pass 2B cast-chain peel,
 /// `var -> const` demotion, and dead `_ = &x` discard stripping in RAM.
-pub fn trySpeculativeSmeltInRam(gpa: Allocator, source_z: [:0]const u8, cfg: SotaConfig) ![:0]u8 {
+pub fn trySpeculativePurifyInRam(gpa: Allocator, source_z: [:0]const u8, cfg: SotaConfig) ![:0]u8 {
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const a = arena.allocator();
@@ -3081,7 +3081,7 @@ pub const SpeculativeRep1Result = struct {
     changed: bool,
 };
 
-pub fn trySpeculativeSmeltRep1InRam(gpa: Allocator, input_core: [:0]const u8, cfg: SotaConfig) !SpeculativeRep1Result {
+pub fn trySpeculativePurifyRep1InRam(gpa: Allocator, input_core: [:0]const u8, cfg: SotaConfig) !SpeculativeRep1Result {
     var init_tree = try Ast.parse(gpa, input_core, .{ .mode = .zig });
     if (init_tree.errors.len != 0) {
         init_tree.deinit(gpa);
@@ -3095,7 +3095,7 @@ pub fn trySpeculativeSmeltRep1InRam(gpa: Allocator, input_core: [:0]const u8, cf
     errdefer gpa.free(current);
     const initial_audit = try audit.auditSource(gpa, current);
 
-    const spec_one = try trySpeculativeSmeltInRam(gpa, current, cfg);
+    const spec_one = try trySpeculativePurifyInRam(gpa, current, cfg);
     errdefer gpa.free(spec_one);
     if (!std.mem.eql(u8, spec_one, current)) {
         if ((cfg.enable_var_and_loop_lift or spec_one.len <= 120_000) and cfg.max_sema_checks >= 2 and !hasWhileCounterInNonSubscriptCallArg(gpa, spec_one)) {
@@ -3282,7 +3282,7 @@ fn hasWhileCounterInNonSubscriptCallArg(gpa: Allocator, src: [:0]const u8) bool 
     return false;
 }
 
-pub fn smeltSourceSota(
+pub fn purifySourceSota(
     gpa: Allocator,
     input_core: [:0]const u8,
     cfg: SotaConfig,
@@ -3324,7 +3324,7 @@ pub fn smeltSourceSota(
         }
     }
     if (cfg.fast_equals_full_abi and !cfg.enable_wrapping_op_peel and !cfg.require_hard_zero_gates and cfg.max_sema_checks >= 1) {
-        if (trySpeculativeSmeltInRam(gpa, current, cfg) catch null) |spec_one| {
+        if (trySpeculativePurifyInRam(gpa, current, cfg) catch null) |spec_one| {
             if (!std.mem.eql(u8, spec_one, current)) {
                 if ((cfg.enable_var_and_loop_lift or spec_one.len <= 120_000) and cfg.max_sema_checks >= 2 and !hasWhileCounterInNonSubscriptCallArg(gpa, spec_one)) {
                     const v06_fb1 = try canon_v06.canonicalizeDocument(gpa, spec_one, canon_v06.RuleMask{}, 2);
@@ -3452,7 +3452,7 @@ pub fn smeltSourceSota(
                         for (v06_f.stats.sites_applied) |cnt| v06_s += cnt;
                         fixup_casts_collapsed += v06_s;
                         vars_and_loops_lifted += v06_f.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB1_narrow_uint_subscript_for)] +
-                            v06_f.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_c89_for)];
+                            v06_f.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_ansi_c_for)];
                         progress += n0b_cnt + n1_cnt + v06_s;
                         pre_fused_ok = true;
                     } else {
@@ -3491,7 +3491,7 @@ pub fn smeltSourceSota(
                         for (v06_pre.stats.sites_applied) |cnt| v06_s += cnt;
                         fixup_casts_collapsed += v06_s;
                         vars_and_loops_lifted += v06_pre.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB1_narrow_uint_subscript_for)] +
-                            v06_pre.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_c89_for)];
+                            v06_pre.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_ansi_c_for)];
                         progress += @max(v06_s, 1);
                     } else {
                         gpa.free(v06_pre_cand);
@@ -3506,7 +3506,7 @@ pub fn smeltSourceSota(
                                 var fb_s: usize = 0;
                                 for (v06_fb.stats.sites_applied) |cnt| fb_s += cnt;
                                 fixup_casts_collapsed += fb_s;
-                                vars_and_loops_lifted += v06_fb.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_c89_for)];
+                                vars_and_loops_lifted += v06_fb.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_ansi_c_for)];
                                 progress += @max(fb_s, 1);
                             } else {
                                 gpa.free(v06_fb.source);
@@ -3604,7 +3604,7 @@ pub fn smeltSourceSota(
                     for (v06_res.stats.sites_applied) |cnt| v06_sites += cnt;
                     fixup_casts_collapsed += v06_sites;
                     vars_and_loops_lifted += v06_res.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB1_narrow_uint_subscript_for)] +
-                        v06_res.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_c89_for)];
+                        v06_res.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_ansi_c_for)];
                     progress += @max(v06_sites, 1);
                 } else {
                     gpa.free(v06_cand);
@@ -3620,7 +3620,7 @@ pub fn smeltSourceSota(
                             var fb_s: usize = 0;
                             for (v06_fb.stats.sites_applied) |cnt| fb_s += cnt;
                             fixup_casts_collapsed += fb_s;
-                            vars_and_loops_lifted += v06_fb.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_c89_for)];
+                            vars_and_loops_lifted += v06_fb.stats.sites_applied[@intFromEnum(canon_v06.RuleId.FB2_usize_braceless_scoped_ansi_c_for)];
                             progress += @max(fb_s, 1);
                         } else {
                             gpa.free(v06_fb.source);
@@ -3657,7 +3657,7 @@ pub fn smeltSourceSota(
     };
 }
 
-test "smelt_sota deterministic Ast.Render.Fixups value-preserving chain, N14, N01, and var_decl promotion" {
+test "sota_engine deterministic Ast.Render.Fixups value-preserving chain, N14, N01, and var_decl promotion" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const BLOCK_LEN = @as(c_uint, 16);
@@ -3683,7 +3683,7 @@ test "smelt_sota deterministic Ast.Render.Fixups value-preserving chain, N14, N0
         }
     };
     var dummy: u8 = 0;
-    var rep = try smeltSourceSota(gpa, sample, .{ .batch_size = 16, .require_hard_zero_gates = false }, @ptrCast(&dummy), DummyGate.gate);
+    var rep = try purifySourceSota(gpa, sample, .{ .batch_size = 16, .require_hard_zero_gates = false }, @ptrCast(&dummy), DummyGate.gate);
     defer rep.deinit(gpa);
 
     try std.testing.expectEqual(@as(usize, 0), rep.final_audit.count(.N01));
@@ -3699,7 +3699,7 @@ test "smelt_sota deterministic Ast.Render.Fixups value-preserving chain, N14, N0
 test "assayer peel_probe signedness preservation without runtime negative-input test vectors" {
     const gpa = std.testing.allocator;
     // Exact Opus Assayer `peel_probe` hazard: `@as(u32, @bitCast(@as(i32, x))) > @as(u32, 3)`
-    // Even with a blind `DummyGate` (0 runtime tests on `x = -1`), `smelt_sota` MUST preserve
+    // Even with a blind `DummyGate` (0 runtime tests on `x = -1`), `sota_engine` MUST preserve
     // `@as(u32, @bitCast(x))` so unsigned comparison semantics never flip to signed `x > 3`!
     const probe_src: [:0]const u8 =
         \\pub fn probeUnsignedCmp(x: i32) bool {
@@ -3712,7 +3712,7 @@ test "assayer peel_probe signedness preservation without runtime negative-input 
         }
     };
     var dummy: u8 = 0;
-    var rep = try smeltSourceSota(gpa, probe_src, .{ .batch_size = 16 }, @ptrCast(&dummy), DummyGate.gate);
+    var rep = try purifySourceSota(gpa, probe_src, .{ .batch_size = 16 }, @ptrCast(&dummy), DummyGate.gate);
     defer rep.deinit(gpa);
 
     // `@as(i32, x)` -> `x` and `@as(u32, 3)` -> `3` ARE peeled, while `@as(u32, @bitCast(x))` MUST remain intact!
@@ -3735,7 +3735,7 @@ test "widening arithmetic @as(i32, a) * @as(i32, b) on i16 operands preserved wi
         }
     };
     var dummy: u8 = 0;
-    var rep = try smeltSourceSota(gpa, dsp_src, .{ .batch_size = 16 }, @ptrCast(&dummy), DummyGate.gate);
+    var rep = try purifySourceSota(gpa, dsp_src, .{ .batch_size = 16 }, @ptrCast(&dummy), DummyGate.gate);
     defer rep.deinit(gpa);
 
     // Literal `@as(i32, 16384)` -> `16384` IS peeled, while widening `@as(i32, a) * @as(i32, b)` stays intact!
@@ -3756,7 +3756,7 @@ test "assayer peel_probe 2 peer widening preservation on x * @as(u32, 2) with na
         }
     };
     var dummy: u8 = 0;
-    var rep = try smeltSourceSota(gpa, probe2_src, .{ .batch_size = 16 }, @ptrCast(&dummy), DummyGate.gate);
+    var rep = try purifySourceSota(gpa, probe2_src, .{ .batch_size = 16 }, @ptrCast(&dummy), DummyGate.gate);
     defer rep.deinit(gpa);
 
     // `@as(u32, 2)` MUST be preserved because `x` (`u8`) has no explicit `@as(u32, ...)` wrapper!
@@ -3797,7 +3797,7 @@ test "v49 usize loop canonicalization guards and bitwise-and var->const promotio
         }
     };
     var dummy: u8 = 0;
-    var rep = try smeltSourceSota(gpa, sample, .{ .batch_size = 16, .enable_wrapping_op_peel = false }, @ptrCast(&dummy), DummyGate.gate);
+    var rep = try purifySourceSota(gpa, sample, .{ .batch_size = 16, .enable_wrapping_op_peel = false }, @ptrCast(&dummy), DummyGate.gate);
     defer rep.deinit(gpa);
 
     // 1. `var mask: u32 = 0xff;` + `_ = &mask;` used on RHS of bitwise `&` promoted to `const mask: u32 = 0xff;` and discard removed!
@@ -3838,7 +3838,7 @@ test "assayer loop_probe Option (a) rejects dotted field bound b.len and var bou
         }
     };
     var dummy: u8 = 0;
-    var rep = try smeltSourceSota(gpa, probe_src, .{ .batch_size = 16 }, @ptrCast(&dummy), DummyGate.gate);
+    var rep = try purifySourceSota(gpa, probe_src, .{ .batch_size = 16 }, @ptrCast(&dummy), DummyGate.gate);
     defer rep.deinit(gpa);
 
     // `while (i < b.len)` MUST remain intact (never rewritten to `for (0..b.len)`)!
@@ -3863,7 +3863,7 @@ test "Mini-Assayer S1..S4 regression guards (v0.6 hardened)" {
             \\    return x;
             \\}
         ;
-        var rep = try smeltSourceSota(gpa, input, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
+        var rep = try purifySourceSota(gpa, input, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
         defer rep.deinit(gpa);
         try std.testing.expect(std.mem.indexOf(u8, rep.source, "0xff") != null or std.mem.indexOf(u8, rep.source, "@as(u8, @truncate(v))") != null);
     }
@@ -3880,7 +3880,7 @@ test "Mini-Assayer S1..S4 regression guards (v0.6 hardened)" {
             \\    return cnt;
             \\}
         ;
-        var rep = try smeltSourceSota(gpa, input, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
+        var rep = try purifySourceSota(gpa, input, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
         defer rep.deinit(gpa);
         try std.testing.expect(std.mem.indexOf(u8, rep.source, "while (i < n)") != null);
     }
@@ -3901,7 +3901,7 @@ test "Mini-Assayer S1..S4 regression guards (v0.6 hardened)" {
             \\    return iters;
             \\}
         ;
-        var rep = try smeltSourceSota(gpa, input, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
+        var rep = try purifySourceSota(gpa, input, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
         defer rep.deinit(gpa);
         try std.testing.expect(std.mem.indexOf(u8, rep.source, "while (i < n)") != null);
     }
@@ -3919,13 +3919,13 @@ test "Mini-Assayer S1..S4 regression guards (v0.6 hardened)" {
             \\    return acc;
             \\}
         ;
-        var rep = try smeltSourceSota(gpa, input, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
+        var rep = try purifySourceSota(gpa, input, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
         defer rep.deinit(gpa);
         try std.testing.expect(std.mem.indexOf(u8, rep.source, "while (i < n)") != null);
     }
 }
 
-test "Cycle 16 speculative cast-peel guards (return -@as(i32, 1) N09 & ptrCast deref)" {
+test "Pass speculative cast-peel guards (return -@as(i32, 1) N09 & ptrCast deref)" {
     const gpa = std.testing.allocator;
     const StrictOneSemaGate = struct {
         calls: usize = 0,
@@ -3948,7 +3948,7 @@ test "Cycle 16 speculative cast-peel guards (return -@as(i32, 1) N09 & ptrCast d
         \\}
     ;
     var g = StrictOneSemaGate{};
-    var rep = try smeltSourceSota(
+    var rep = try purifySourceSota(
         gpa,
         sample,
         .{
@@ -3967,7 +3967,7 @@ test "Cycle 16 speculative cast-peel guards (return -@as(i32, 1) N09 & ptrCast d
     try std.testing.expect(std.mem.indexOf(u8, rep.source, "@as(*?[*:0]const u8, @ptrCast(@alignCast(dst))).*") != null);
 }
 
-test "Cycle 19: demote var struct when only pointer/slice field pointee is mutated" {
+test "Pass: demote var struct when only pointer/slice field pointee is mutated" {
     const gpa = std.testing.allocator;
     const DummyGate = struct {
         fn gate(_: *anyopaque, _: [:0]const u8, _: GateMode) GateVerdict {
@@ -3991,14 +3991,14 @@ test "Cycle 19: demote var struct when only pointer/slice field pointee is mutat
         \\    return view.tag + local_arr.arr[0];
         \\}
     ;
-    var rep = try smeltSourceSota(gpa, sample, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
+    var rep = try purifySourceSota(gpa, sample, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
     defer rep.deinit(gpa);
     try std.testing.expect(std.mem.indexOf(u8, rep.source, "const view: OutSpan") != null);
     try std.testing.expect(std.mem.indexOf(u8, rep.source, "var local_arr: FixedPair") != null);
     try std.testing.expectEqual(@as(usize, 1), rep.final_audit.count(.N10));
 }
 
-test "Cycle 20: demote var struct when &s.field is passed exclusively to *const / ?*const parameters" {
+test "Pass: demote var struct when &s.field is passed exclusively to *const / ?*const parameters" {
     const gpa = std.testing.allocator;
     const DummyGate = struct {
         fn gate(_: *anyopaque, _: [:0]const u8, _: GateMode) GateVerdict {
@@ -4027,7 +4027,7 @@ test "Cycle 20: demote var struct when &s.field is passed exclusively to *const 
         \\    return cmpWords(&ro_ws.lhs, &ro_ws.rhs) + cmpWords(&rw_ws.lhs, &rw_ws.rhs);
         \\}
     ;
-    var rep = try smeltSourceSota(gpa, sample, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
+    var rep = try purifySourceSota(gpa, sample, .{ .batch_size = 16 }, @ptrCast(&d), DummyGate.gate);
     defer rep.deinit(gpa);
     try std.testing.expect(std.mem.indexOf(u8, rep.source, "const ro_ws: PairWs") != null);
     try std.testing.expect(std.mem.indexOf(u8, rep.source, "var rw_ws: PairWs") != null);
@@ -4036,7 +4036,7 @@ test "Cycle 20: demote var struct when &s.field is passed exclusively to *const 
 
 
 // ============================================================================
-// Cycle 25: Non-Adjacent C89 `var x = undefined;` Sink + Straight-Line SSA +
+// Pass: Non-Adjacent C89 `var x = undefined;` Sink + Straight-Line SSA +
 //           Guarded `f32 -> f64 -> f32` Promotion Sandwich & Pointer-Cast Peel
 // ============================================================================
 
@@ -5358,7 +5358,7 @@ fn c25LiftPureBranchAssignsAndDeadTailMutOnce(gpa: Allocator, src_z: [:0]const u
                 const st_e = c25StmtEndWithSemi(&tree, st);
                 if (spansOverlap(claimed.items, st_s, st_e)) continue;
 
-                // Pattern 1 & 1B (Cycle 26): Symbolic single-branch & multi-branch `if (cond) { ... } [else ...]` simultaneous SSA lifting!
+                // Pattern 1 & 1B (Pass): Symbolic single-branch & multi-branch `if (cond) { ... } [else ...]` simultaneous SSA lifting!
                 if (tree.fullIf(st)) |fif| {
                     if (fif.payload_token == null and fif.error_token == null and !exprHasCallOrBlock(&tree, fbk.nodes.items, fif.ast.cond_expr)) {
                         const BranchEval = struct {
@@ -10633,7 +10633,7 @@ pub fn peelFloatPromotionSandwichesAndPtrCastsInRam(gpa: Allocator, source_z: [:
     return cur;
 }
 
-test "Cycle 25: non-adjacent undefined sink, plain block unwrap, straight-line SSA, f32 sandwich peel, and &arr ptrCast peel" {
+test "Pass: non-adjacent undefined sink, plain block unwrap, straight-line SSA, f32 sandwich peel, and &arr ptrCast peel" {
     const gpa = std.testing.allocator;
 
     const sample: [:0]const u8 =
@@ -10679,7 +10679,7 @@ test "Cycle 25: non-adjacent undefined sink, plain block unwrap, straight-line S
 }
 
 
-test "Cycle 26: two-branch multi-var SSA, union punning, range/countdown for loops, align(1) alias peel, and c2zFloatFromInt" {
+test "Pass: two-branch multi-var SSA, union punning, range/countdown for loops, align(1) alias peel, and c2zFloatFromInt" {
     const gpa = std.testing.allocator;
 
     const sample: [:0]const u8 =
@@ -10734,7 +10734,7 @@ test "Cycle 26: two-branch multi-var SSA, union punning, range/countdown for loo
 }
 
 
-test "Cycle 27: byte-offset pointer sandwich peel, field-array @ptrCast peel, and @intFromFloat / f32 literal folding" {
+test "Pass: byte-offset pointer sandwich peel, field-array @ptrCast peel, and @intFromFloat / f32 literal folding" {
     const gpa = std.testing.allocator;
 
     const sample: [:0]const u8 =
@@ -10765,7 +10765,7 @@ test "Cycle 27: byte-offset pointer sandwich peel, field-array @ptrCast peel, an
 }
 
 
-test "Cycle 28: @Pointer(.c) cast lowering, narrow-int comparison peel, c2zTo widening, and pointer-diff folding" {
+test "Pass: @Pointer(.c) cast lowering, narrow-int comparison peel, c2zTo widening, and pointer-diff folding" {
     const gpa = std.testing.allocator;
 
     const sample: [:0]const u8 =
@@ -10795,7 +10795,7 @@ test "Cycle 28: @Pointer(.c) cast lowering, narrow-int comparison peel, c2zTo wi
 }
 
 
-test "Cycle 29: shift @intCast -> c2zShiftAmt, for-range c2zLoopBound, c2zPtrAddrAs, branch/fn-ptr @ptrCast & @truncate lowering, and pub export var guard" {
+test "Pass: shift @intCast -> c2zShiftAmt, for-range c2zLoopBound, c2zPtrAddrAs, branch/fn-ptr @ptrCast & @truncate lowering, and pub export var guard" {
     const gpa = std.testing.allocator;
 
     const sample: [:0]const u8 =

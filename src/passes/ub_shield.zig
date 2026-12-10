@@ -1,4 +1,4 @@
-//! Cycle 36: Hardened Memory-Safety & Undefined-Behavior Sanitization (`c36_ub_shield.zig`)
+//! Pass: Hardened Memory-Safety & Undefined-Behavior Sanitization (`ub_shield.zig`)
 //!
 //! 1. **ReleaseSafe Shift-Width UB Shield (`c2zShl` / `c2zShr`)**:
 //!    Rewrites `lhs << @intCast(rhs)` / `lhs >> @intCast(rhs)` (and compound `<<=` / `>>=`)
@@ -692,7 +692,7 @@ pub fn shieldUbAndCasts(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
 // Unit Tests
 // ============================================================================
 
-test "Cycle 36: shieldUbAndCasts shields shift UB, unifies pointer casts, hardens c2zBitCast, and prunes dead discarded consts" {
+test "Pass: shieldUbAndCasts shields shift UB, unifies pointer casts, hardens c2zBitCast, and prunes dead discarded consts" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub inline fn c2zTruncCast(comptime T: type, v: anytype) T {
@@ -751,7 +751,7 @@ test "Cycle 36: shieldUbAndCasts shields shift UB, unifies pointer casts, harden
     try std.testing.expect(aud1.totalHits() < aud0.totalHits());
 }
 
-test "Cycle 36: ReleaseSafe shift-UB shield & std.mem.bytesToValue bitcast runtime correctness" {
+test "Pass: ReleaseSafe shift-UB shield & std.mem.bytesToValue bitcast runtime correctness" {
     const S = struct {
         inline fn safeBitCast(comptime T: type, v: anytype) T {
             const V = @TypeOf(v);

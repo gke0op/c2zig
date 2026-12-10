@@ -1,4 +1,4 @@
-//! Cycle 53 (Attack Surface B): Pre-Phase-1 Wild C Normalizer (`c53_wild_c_norm.zig`).
+//! Pass (Attack Surface B): Pre-Phase-1 Wild C Normalizer (`wild_c_norm.zig`).
 //! Runs immediately before pinned `c_phase1.zig` (which stays SHA-256 untouched) to eliminate
 //! `translate-c` extern demotions across wild C repositories:
 //!   1. Static union/struct integer-to-`void*` initializers (`rxi/fe` `nil` cascade: 23 demotions)
@@ -475,7 +475,7 @@ fn expandGotoArgMacros(gpa: Allocator, src: []const u8) ![]u8 {
     return out.toOwnedSlice(gpa);
 }
 
-/// Pass 5 (Cycle 56): Expand file-scoped `#define NAME(p0[, ...]) <body>` macros whose body contains
+/// Pass 5 (Pass): Expand file-scoped `#define NAME(p0[, ...]) <body>` macros whose body contains
 /// `goto ` (even without `#undef`, e.g. `mity/md4c`'s `MD_CHECK(...)`), exposing `goto`s to `c_phase1`.
 fn expandFileGotoMacros(gpa: Allocator, src: []const u8) ![]u8 {
     if (std.mem.indexOf(u8, src, "#define") == null or std.mem.indexOf(u8, src, "goto ") == null) {
@@ -668,7 +668,7 @@ fn expandFileGotoMacros(gpa: Allocator, src: []const u8) ![]u8 {
     return out.toOwnedSlice(gpa);
 }
 
-/// Pass 6 (Cycle 60): Expand VM interpreter switch-dispatch macros (`vmdispatch(o) -> switch(o)`,
+/// Pass 6 (Pass): Expand VM interpreter switch-dispatch macros (`vmdispatch(o) -> switch(o)`,
 /// `vmcase(l) -> case l:`, `vmbreak -> break`) when defined in-file so `c_phase1` sees the real
 /// `switch`/`case`/`break` structure around `goto` targets (e.g. Lua 5.4 `lvm.c`).
 fn expandVmSwitchDispatchMacros(gpa: Allocator, src: []const u8) ![]u8 {
@@ -757,7 +757,7 @@ fn replaceAllStr(gpa: Allocator, src: []const u8, needle: []const u8, repl: []co
     return out.toOwnedSlice(gpa);
 }
 
-/// Pass 6b (Cycle 61): Eliminate cross-switch `goto` labels in VM interpreter dispatch loops
+/// Pass 6b (Pass): Eliminate cross-switch `goto` labels in VM interpreter dispatch loops
 /// (`startfunc:`, `returning:`, `ret:`, `l_tforcall:`, `l_tforloop:`) into a structured 0-goto
 /// state-machine loop so `zig translate-c` translates `luaV_execute` with 0 demotions.
 fn eliminateVmSwitchGotos(gpa: Allocator, src: []const u8) ![]u8 {
@@ -782,14 +782,14 @@ fn eliminateVmSwitchGotos(gpa: Allocator, src: []const u8) ![]u8 {
 
     const steps = [_]struct { a: []const u8, b: []const u8 }{
         .{ .a = "Instruction i;", .b = "" },
-        .{ .a = "vmfetch();", .b = "if (!__c53_prefetched) { vmfetch(); } __c53_prefetched = 0;" },
-        .{ .a = "goto startfunc;", .b = "{ __c53_vm_state = 1; break; }" },
-        .{ .a = "goto returning;", .b = "{ __c53_vm_state = 2; break; }" },
-        .{ .a = "goto ret;", .b = "{ if (ci->callstatus & CIST_FRESH) return; ci = ci->previous; __c53_vm_state = 2; break; }" },
+        .{ .a = "vmfetch();", .b = "if (!__p53_prefetched) { vmfetch(); } __p53_prefetched = 0;" },
+        .{ .a = "goto startfunc;", .b = "{ __p53_vm_state = 1; break; }" },
+        .{ .a = "goto returning;", .b = "{ __p53_vm_state = 2; break; }" },
+        .{ .a = "goto ret;", .b = "{ if (ci->callstatus & CIST_FRESH) return; ci = ci->previous; __p53_vm_state = 2; break; }" },
         .{ .a = "ret:", .b = "" },
-        .{ .a = "goto l_tforcall;", .b = "{ __c53_prefetched = 1; continue; }" },
+        .{ .a = "goto l_tforcall;", .b = "{ __p53_prefetched = 1; continue; }" },
         .{ .a = "l_tforcall:", .b = "" },
-        .{ .a = "goto l_tforloop;", .b = "{ __c53_prefetched = 1; continue; }" },
+        .{ .a = "goto l_tforloop;", .b = "{ __p53_prefetched = 1; continue; }" },
         .{ .a = "l_tforloop:", .b = "" },
     };
     for (steps) |st| {
@@ -802,18 +802,18 @@ fn eliminateVmSwitchGotos(gpa: Allocator, src: []const u8) ![]u8 {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(gpa);
     try out.appendSlice(gpa, src[0..sf_idx]);
-    try out.appendSlice(gpa, "int __c53_vm_state = 1;\n  while (__c53_vm_state) {\n    if (__c53_vm_state == 1) {\n");
+    try out.appendSlice(gpa, "int __p53_vm_state = 1;\n  while (__p53_vm_state) {\n    if (__p53_vm_state == 1) {\n");
     try out.appendSlice(gpa, sf_body);
-    try out.appendSlice(gpa, "\n    }\n    __c53_vm_state = 0;\n");
+    try out.appendSlice(gpa, "\n    }\n    __p53_vm_state = 0;\n");
     try out.appendSlice(gpa, ret_body);
-    try out.appendSlice(gpa, "\n    Instruction i = 0;\n    int __c53_prefetched = 0;\n    for (;;) {");
+    try out.appendSlice(gpa, "\n    Instruction i = 0;\n    int __p53_prefetched = 0;\n    for (;;) {");
     try out.appendSlice(gpa, loop_body);
-    try out.appendSlice(gpa, "\n      if (__c53_vm_state) break;\n    }\n  }");
+    try out.appendSlice(gpa, "\n      if (__p53_vm_state) break;\n    }\n  }");
     try out.appendSlice(gpa, src[for_close + 1 ..]);
     return out.toOwnedSlice(gpa);
 }
 
-/// Pass 7 (Cycle 62): On Mega-TU C amalgamations (>= 1 MB, e.g. SQLite 3.55.0 276K LOC),
+/// Pass 7 (Pass): On Mega-TU C amalgamations (>= 1 MB, e.g. SQLite 3.55.0 276K LOC),
 /// widen internal unsigned/boolean bitfield flags (`unsigned|bft|Bool|u8|u16|u32 name : N;`
 /// -> `type name;`) so `zig translate-c` does not demote internal structs (Vdbe, Parse,
 /// Column, Index, VdbeCursor, WhereInfo, DateTime) to `opaque {}` and cascade-demote ~960 functions.
@@ -872,7 +872,7 @@ fn widenMegaTuUnsignedBitfields(gpa: Allocator, src: []const u8) ![]u8 {
     return out.toOwnedSlice(gpa);
 }
 
-/// Pass 8 (Cycle 65): Promote indented local unsized const literal arrays
+/// Pass 8 (Pass): Promote indented local unsized const literal arrays
 /// (`const T name[] = { 0x12, 0x34, ... };`) to `static const T name[] = { ... };`
 /// so `goto`-to-state-machine local hoisting never drops unsized const arrays.
 fn hoistLocalConstLiteralArrays(gpa: Allocator, src: []const u8) ![]u8 {
@@ -913,7 +913,7 @@ fn hoistLocalConstLiteralArrays(gpa: Allocator, src: []const u8) ![]u8 {
     return out.toOwnedSlice(gpa);
 }
 
-/// Pass 8b (Cycle 66): Strip pure alignment/NOP/empty compiler-barrier `__asm__` statements
+/// Pass 8b (Pass): Strip pure alignment/NOP/empty compiler-barrier `__asm__` statements
 /// (`__asm__("");`, `__asm__("nop");`, `__asm__(".p2align ...");`, plus `__volatile__` variants)
 /// that have zero runtime semantics so `translate-c` does not demote hot aligned C loops to `extern fn`.
 fn stripAlignmentNopInlineAsm(gpa: Allocator, src: []const u8) ![]u8 {
@@ -969,7 +969,7 @@ fn classifyPpLine(line: []const u8) PpLineKind {
     return .pp_other;
 }
 
-/// Pass 8c (Cycle 66): Whenever a flat local `#if <cond> ... __asm__(...) ... #else <portable C> #endif`
+/// Pass 8c (Pass): Whenever a flat local `#if <cond> ... __asm__(...) ... #else <portable C> #endif`
 /// block provides an author-maintained pure-C `#else` branch (with zero preprocessor directives or
 /// inline asm in `#else`), select `#if 0` so Aro compiles the portable C path instead of demoting on `asm`.
 fn selectPortableFallbackOverInlineAsm(gpa: Allocator, src: []const u8) ![]u8 {
@@ -1056,7 +1056,7 @@ fn selectPortableFallbackOverInlineAsm(gpa: Allocator, src: []const u8) ![]u8 {
     return out.toOwnedSlice(gpa);
 }
 
-test "c53_wild_c_norm: static union init, negated string assert, and goto macros" {
+test "p53_wild_c_norm: static union init, negated string assert, and goto macros" {
     const gpa = std.testing.allocator;
     const sample =
         \\typedef union { void *o; char c; } Value;
@@ -1083,7 +1083,7 @@ test "c53_wild_c_norm: static union init, negated string assert, and goto macros
     try std.testing.expect(std.mem.indexOf(u8, norm, "do { if (x < 0) goto err; x--; } while (0);") != null);
 }
 
-test "c53_wild_c_norm: Pass 8b alignment/nop asm stripping and Pass 8c portable #else selection" {
+test "p53_wild_c_norm: Pass 8b alignment/nop asm stripping and Pass 8c portable #else selection" {
     const gpa = std.testing.allocator;
     const sample =
         \\static inline const unsigned char *sel_ptr(unsigned idx, unsigned lo, const unsigned char *a, const unsigned char *b) {

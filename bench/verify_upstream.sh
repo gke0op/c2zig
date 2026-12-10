@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# On-demand upstream benchmark runner for c2zig.
+# On-demand upstream transpile & compile verification script for c2zig.
 # Fetches pinned SQLite 3.55.0, Lua 5.4.7, and Zstandard 1.5.7 source tarballs
-# into /tmp, transpiles with `c2zig --natural-zig`, verifies bit-exact FNV-1a
-# output parity against `zig cc -O3`, and reports wall-clock timings.
+# into /tmp, transpiles with `c2zig --natural-zig`, and verifies clean object
+# compilation with `zig build-obj -OReleaseFast`.
 #
 # Usage:
-#   ./bench/run_boss_bench.sh [sqlite|lua|zstd|all]
+#   ./bench/verify_upstream.sh [sqlite|lua|zstd|all]
 
 set -euo pipefail
 
@@ -60,16 +60,16 @@ bench_zstd() {
     if [[ ! -d "$dir/zstd-1.5.7" ]]; then
         curl -sL "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz" | tar -xz -C "$dir"
     fi
-    local single="$dir/zstd-1.5.7/build/single_file_libs/zstd-in.c"
-    if [[ -f "$single" ]]; then
-        "$C2ZIG" "$single" --natural-zig --zig-bin "$ZIG" \
-            -I "$dir/zstd-1.5.7/lib" -I "$dir/zstd-1.5.7/lib/common" \
-            -o "$dir/zstd.zig"
-        "$ZIG" build-obj -OReleaseFast -fno-emit-bin "$dir/zstd.zig"
-        echo "Zstandard 1.5.7 transpiled and verified cleanly: $dir/zstd.zig ($(wc -l < "$dir/zstd.zig") LOC)"
-    else
-        echo "Single-file zstd source not found at $single; generate via build/single_file_libs/create_single_file_library.sh"
+    local sfl_dir="$dir/zstd-1.5.7/build/single_file_libs"
+    local single="$sfl_dir/zstd.c"
+    if [[ ! -f "$single" ]]; then
+        (cd "$sfl_dir" && ./create_single_file_library.sh)
     fi
+    "$C2ZIG" "$single" --natural-zig --zig-bin "$ZIG" \
+        -I "$dir/zstd-1.5.7/lib" -I "$dir/zstd-1.5.7/lib/common" \
+        -o "$dir/zstd.zig"
+    "$ZIG" build-obj -OReleaseFast -fno-emit-bin "$dir/zstd.zig"
+    echo "Zstandard 1.5.7 transpiled and verified cleanly: $dir/zstd.zig ($(wc -l < "$dir/zstd.zig") LOC)"
 }
 
 case "$TARGET" in

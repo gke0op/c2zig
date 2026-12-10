@@ -1,4 +1,4 @@
-//! Cycle 47 Step 2: `tinygl` `32x32` V8 Wasm Micro-Suite Acceleration (`c47_tinygl_32x32_wasm.zig`)
+//! Pass Step 2: `tinygl` `32x32` V8 Wasm Micro-Suite Acceleration (`wasm_tile_opt.zig`)
 //!
 //! Accelerates `tinygl` `32x32` V8 Wasm `+simd128` while preserving `tinygl_tile_zbuf_occluded_64x64 < 1.00x`,
 //! `Gate E = 35` (`N10 = 0`, `N12 = 0`, `0` local `var`s, `0` regressions across all 18 `Audit v0` categories),
@@ -9,7 +9,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C47_TINYGL_REV: u32 = 4702;
+pub const P47_TINYGL_REV: u32 = 4702;
 
 pub const C47TinyGlStats = struct {
     zb32_hot_cache_wired: usize = 0,
@@ -253,7 +253,7 @@ pub fn upgradeTinyGl32x32WasmAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
     return r.code;
 }
 
-test "Cycle 47 Step 2: tinygl 32x32 Wasm AST upgrade parses cleanly with 0 Audit regressions" {
+test "Pass Step 2: tinygl 32x32 Wasm AST upgrade parses cleanly with 0 Audit regressions" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\pub const GLint = i32;

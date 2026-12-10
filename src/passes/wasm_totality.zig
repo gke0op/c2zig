@@ -1,8 +1,8 @@
-//! Cycle 40: Zero-`libc` Freestanding C Stdlib Long-Tail Synthesis (`qsort`, `bsearch`,
+//! Pass: Zero-`libc` Freestanding C Stdlib Long-Tail Synthesis (`qsort`, `bsearch`,
 //! `strtol`/`strtoll`, `atoi`, `atof`, `memcpy`/`memmove`/`memset`, `strcpy`/`strncpy`,
 //! `strchr`/`strrchr`/`strstr`/`index`, `<ctype.h>`, `lroundf`, `__assert_fail`, `stderr`/`printf` elision),
 //! Shadow-Proof Dead-Extern & `@extern` GC, Static-Global State-Struct Coalescing, & `70/70` Standalone
-//! Zero-Import `.wasm` Totality (`c40_wasm_totality.zig`).
+//! Zero-Import `.wasm` Totality (`wasm_totality.zig`).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -10,7 +10,7 @@ const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 const c39 = @import("freestanding_rt.zig");
 
-pub const C40_REV: u32 = 40;
+pub const P40_REV: u32 = 40;
 
 pub const C40Stats = struct {
     shadowed_externs_pruned: usize = 0,
@@ -1277,7 +1277,7 @@ pub fn injectWasmWeakExtVarsIntoShim(
     return .{ .core_code = updated_core, .shim_code = updated_shim };
 }
 
-/// Top-level Cycle 40 AST purification pipeline (Pass 1..3b + Cycle 39 6-round Dead-Helper/Scaffolding GC).
+/// Top-level Pass AST purification pipeline (Pass 1..3b + Pass 6-round Dead-Helper/Scaffolding GC).
 pub fn purifyWasmTotalityAstWithStats(
     gpa: Allocator,
     src_z: [:0]const u8,
@@ -1308,7 +1308,7 @@ pub fn purifyWasmTotalityAstWithStats(
         cur = p3;
     }
 
-    // 4. Run Cycle 39 AST purifier + 6-round Dead-Helper/Scaffolding GC (`cos`/`sin`/`pow`/`strcmp`/`memcmp` stragglers + `c2zExtSym`/`c2zCastPtr`/`__helpers` GC)
+    // 4. Run Pass AST purifier + 6-round Dead-Helper/Scaffolding GC (`cos`/`sin`/`pow`/`strcmp`/`memcmp` stragglers + `c2zExtSym`/`c2zCastPtr`/`__helpers` GC)
     {
         const r39 = try c39.purifyFreestandingAstWithStats(gpa, cur, shim_opt);
         gpa.free(cur);
@@ -1370,7 +1370,7 @@ pub fn countWasmBinaryImports(wasm_bytes: []const u8) !usize {
 // Unit Tests
 // ============================================================================
 
-test "Cycle 40: purifyWasmTotalityAst prunes shadowed externs, synthesizes qsort/bsearch/strtol/atof/string/stderr with 0 Audit hits, and coalesces static vars" {
+test "Pass: purifyWasmTotalityAst prunes shadowed externs, synthesizes qsort/bsearch/strtol/atof/string/stderr with 0 Audit hits, and coalesces static vars" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\const c2z_c_cc: @import("std").builtin.CallingConvention = .c;
@@ -1439,7 +1439,7 @@ test "Cycle 40: purifyWasmTotalityAst prunes shadowed externs, synthesizes qsort
     try std.testing.expectEqual(@as(usize, 0), aud2.count(.N12));
 }
 
-test "Cycle 40: C99 runtime semantics of synthesized qsort, bsearch, strtol, atof, strchr, strstr, strncpy, and Wasm Section-2 parser" {
+test "Pass: C99 runtime semantics of synthesized qsort, bsearch, strtol, atof, strchr, strstr, strncpy, and Wasm Section-2 parser" {
     const H = struct {
         fn C2zCPtr(comptime T: type) type {
             return [*c]T;

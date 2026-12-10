@@ -1,7 +1,7 @@
-//! Cycle 46 Step 2: `tinygl` `8x8` Tile-Binned Lazy-Clear & Lazy-SIMD128 Hi-Z Z-Buffer Engine +
+//! Pass Step 2: `tinygl` `8x8` Tile-Binned Lazy-Clear & Lazy-SIMD128 Hi-Z Z-Buffer Engine +
 //! Tile-Direct SIMD128 `zbCopyBuffer` + Unclipped `glDrawTriangle`/`glDrawLine` Fast Paths +
 //! SIMD128 `glM4Id`/`glM4IsId`/`glShadeVertex` + Branchless `glResizeImage` + Direct Cross-TU Dispatch
-//! (`c46_tinygl_tile_zbuf.zig`).
+//! (`tile_zbuf_simd.zig`).
 //!
 //! Closes the `tinygl` V8 WebAssembly gap against `zig cc -O3` with **0 `Audit v0` regressions**,
 //! **0 function-local `var`s**, **100% C-ABI `ZBuffer` layout compatibility**, and **bit-exact**
@@ -12,7 +12,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C46_STEP2_REV: u32 = 4608;
+pub const P46_STEP2_REV: u32 = 4608;
 
 pub const C46TileStats = struct {
     zbuffer_tiled_upgraded: usize = 0,
@@ -111,14 +111,14 @@ fn stripOrInsertBlockBefore(gpa: Allocator, buf: *[]u8, block_hdr: []const u8, a
 // Shared `8x8` Tile-Grid Layout & Fast Bit-Test + Inline SIMD128 Materializer
 // ============================================================================
 
-const C46_HDR_MARKER = "\n// Cycle 46 Step 2: `8x8` Tile-Binned Lazy-Clear & Hi-Z ZBuffer Descriptor\n";
-const C46_V8_MAGIC_SIG = "pub const C46_TILE_MAGIC: GLuint = 1179927138;";
+const P46_HDR_MARKER = "\n// Pass Step 2: `8x8` Tile-Binned Lazy-Clear & Hi-Z ZBuffer Descriptor\n";
+const P46_V8_MAGIC_SIG = "pub const P46_TILE_MAGIC: GLuint = 1179927138;";
 
 const SHARED_TILE_GRID_CORE =
-    C46_HDR_MARKER ++
-    "pub const C46_TILE_EXT_FLAG: GLubyte = 64;\n" ++
-    C46_V8_MAGIC_SIG ++ "\n" ++
-    "pub const C46_ZB_EXT_OFF: usize = ((@sizeOf(ZBuffer) + 15) / 16) * 16;\n" ++
+    P46_HDR_MARKER ++
+    "pub const P46_TILE_EXT_FLAG: GLubyte = 64;\n" ++
+    P46_V8_MAGIC_SIG ++ "\n" ++
+    "pub const P46_ZB_EXT_OFF: usize = ((@sizeOf(ZBuffer) + 15) / 16) * 16;\n" ++
     "pub const C46TileGrid = C2zCStruct(struct {\n" ++
     "    magic: GLuint = 0,\n" ++
     "    tilesX: GLint = 0,\n" ++
@@ -146,11 +146,11 @@ const SHARED_TILE_GRID_CORE =
     "}\n" ++
     "inline fn c46GridFromZb(zbPtr: C2zCPtr(ZBuffer)) ?*C46TileGrid {\n" ++
     "    if (zbPtr == null) return null;\n" ++
-    "    if ((zbPtr.*.frame_buffer_allocated & C46_TILE_EXT_FLAG) == 0) return null;\n" ++
-    "    const rawBytes = c46PtrReinterp(C2zCPtr(u8), zbPtr) + C46_ZB_EXT_OFF;\n" ++
+    "    if ((zbPtr.*.frame_buffer_allocated & P46_TILE_EXT_FLAG) == 0) return null;\n" ++
+    "    const rawBytes = c46PtrReinterp(C2zCPtr(u8), zbPtr) + P46_ZB_EXT_OFF;\n" ++
     "    const gPtr = c46PtrReinterp(?*C46TileGrid, rawBytes);\n" ++
     "    const g = gPtr orelse return null;\n" ++
-    "    if (g.magic != C46_TILE_MAGIC) return null;\n" ++
+    "    if (g.magic != P46_TILE_MAGIC) return null;\n" ++
     "    return g;\n" ++
     "}\n" ++
     "inline fn c46MaterializeTileCold(zbPtr: C2zCPtr(ZBuffer), g: *C46TileGrid, tx: usize, ty: usize, tIdx: usize, wIdx: usize, bit: u64, needZ: bool, needCol: bool) void {\n" ++
@@ -222,8 +222,8 @@ const ZBUFFER_EXTRA_HELPERS =
     "inline fn c46AllocRawOrZero(sz: GLint) ?*anyopaque {\n" ++
     "    const rootMod = @import(\"root\");\n" ++
     "    if (comptime @hasDecl(rootMod, \"c46GlMallocUninit\")) return rootMod.c46GlMallocUninit(sz);\n" ++
-    "    if (comptime @hasDecl(rootMod, \"c42_companion\")) {\n" ++
-    "        if (comptime @hasDecl(rootMod.c42_companion, \"c46GlMallocUninit\")) return rootMod.c42_companion.c46GlMallocUninit(sz);\n" ++
+    "    if (comptime @hasDecl(rootMod, \"p42_companion\")) {\n" ++
+    "        if (comptime @hasDecl(rootMod.p42_companion, \"c46GlMallocUninit\")) return rootMod.p42_companion.c46GlMallocUninit(sz);\n" ++
     "    }\n" ++
     "    return glMalloc(sz);\n" ++
     "}\n" ++
@@ -233,11 +233,11 @@ const ZBUFFER_EXTRA_HELPERS =
     "    const ty: GLint = (zbPtr.*.ysize + 7) >> 3;\n" ++
     "    const total: GLint = tx * ty;\n" ++
     "    if (tx <= 0 or ty <= 0 or total > 4096 or zbPtr.*.linesize != zbPtr.*.xsize * 4) return;\n" ++
-    "    const rawBytes = c46PtrReinterp(C2zCPtr(u8), zbPtr) + C46_ZB_EXT_OFF;\n" ++
+    "    const rawBytes = c46PtrReinterp(C2zCPtr(u8), zbPtr) + P46_ZB_EXT_OFF;\n" ++
     "    const gPtr = c46PtrReinterp(?*C46TileGrid, rawBytes) orelse return;\n" ++
     "    const wc: GLint = (total + 63) >> 6;\n" ++
     "    const wcU: usize = c46TileBound(wc);\n" ++
-    "    gPtr.magic = C46_TILE_MAGIC;\n" ++
+    "    gPtr.magic = P46_TILE_MAGIC;\n" ++
     "    gPtr.tilesX = tx;\n" ++
     "    gPtr.tilesY = ty;\n" ++
     "    gPtr.wordCount = wc;\n" ++
@@ -252,7 +252,7 @@ const ZBUFFER_EXTRA_HELPERS =
     "        gPtr.dirtyMask[wi] = 0;\n" ++
     "    }\n" ++
     "    gPtr.floorDirty = c2zZeroes([4]u64);\n" ++
-    "    zbPtr.*.frame_buffer_allocated |= C46_TILE_EXT_FLAG;\n" ++
+    "    zbPtr.*.frame_buffer_allocated |= P46_TILE_EXT_FLAG;\n" ++
     "}\n" ++
     "inline fn c46LazyClearTiles(zb: C2zCPtr(ZBuffer), clearZ: GLint, z: GLint, clearColor: GLint, r: GLint, gCol: GLint, bCol: GLint) bool {\n" ++
     "    const g = c46GridFromZb(zb) orelse return false;\n" ++
@@ -395,7 +395,7 @@ const ZBUFFER_EXTRA_HELPERS =
 const ZB_OPEN_TILED_FN =
     "pub fn zbOpen(xsize: GLint, ysize: GLint, mode: GLint, frame_buffer: ?*anyopaque) C2zCPtr(ZBuffer) {\n" ++
     "    if (mode != ZB_MODE_RGBA) return null;\n" ++
-    "    const allocHdrBytes: GLint = c2zTruncInt(GLint, C46_ZB_EXT_OFF + @sizeOf(C46TileGrid));\n" ++
+    "    const allocHdrBytes: GLint = c2zTruncInt(GLint, P46_ZB_EXT_OFF + @sizeOf(C46TileGrid));\n" ++
     "    const zb = c46PtrReinterp(C2zCPtr(ZBuffer), c46AllocRawOrZero(allocHdrBytes));\n" ++
     "    if (zb == null) return null;\n" ++
     "    const alignedX: GLint = xsize & ~c2zTo(i32, 3);\n" ++
@@ -494,12 +494,12 @@ const ZB_COPY_BUFFER_TILED_FN =
 
 pub fn upgradeTinyGlZBufferTiled(gpa: Allocator, buf: *[]u8, stats: *C46TileStats) !void {
     if (std.mem.indexOf(u8, buf.*, "pub fn zbOpen(") == null or
-        std.mem.indexOf(u8, buf.*, C46_V8_MAGIC_SIG) != null)
+        std.mem.indexOf(u8, buf.*, P46_V8_MAGIC_SIG) != null)
     {
         return;
     }
 
-    _ = try stripOrInsertBlockBefore(gpa, buf, C46_HDR_MARKER, "pub fn zbOpen(", ZBUFFER_EXTRA_HELPERS);
+    _ = try stripOrInsertBlockBefore(gpa, buf, P46_HDR_MARKER, "pub fn zbOpen(", ZBUFFER_EXTRA_HELPERS);
     _ = try replaceWholeFnByHeader(gpa, buf, "pub fn zbOpen(", ZB_OPEN_TILED_FN);
     _ = try replaceWholeFnByHeader(gpa, buf, "pub fn zbCopyBuffer(", ZB_COPY_BUFFER_TILED_FN);
 
@@ -517,7 +517,7 @@ pub fn upgradeTinyGlZBufferTiled(gpa: Allocator, buf: *[]u8, stats: *C46TileStat
             gpa,
             buf,
             "    if (frame_buffer == null) {\n        zb.?.*.pbuf = c2z_v2;\n        zb.?.*.frame_buffer_allocated = 1;\n    } else {\n        zb.?.*.pbuf = c2zCastPtr(@TypeOf(zb.?.*.pbuf), frame_buffer);\n        zb.?.*.frame_buffer_allocated = 0;\n    }\n    zbResetDirtyRect(zb);",
-            "    const hadExt: GLubyte = zb.?.*.frame_buffer_allocated & C46_TILE_EXT_FLAG;\n    if (frame_buffer == null) {\n        zb.?.*.pbuf = c2z_v2;\n        zb.?.*.frame_buffer_allocated = 1 | hadExt;\n    } else {\n        zb.?.*.pbuf = c46PtrReinterp(@TypeOf(zb.?.*.pbuf), frame_buffer);\n        zb.?.*.frame_buffer_allocated = hadExt;\n    }\n    if (hadExt != 0) c46InitTileGrid(zb.?, frame_buffer != null);\n    zbResetDirtyRect(zb);",
+            "    const hadExt: GLubyte = zb.?.*.frame_buffer_allocated & P46_TILE_EXT_FLAG;\n    if (frame_buffer == null) {\n        zb.?.*.pbuf = c2z_v2;\n        zb.?.*.frame_buffer_allocated = 1 | hadExt;\n    } else {\n        zb.?.*.pbuf = c46PtrReinterp(@TypeOf(zb.?.*.pbuf), frame_buffer);\n        zb.?.*.frame_buffer_allocated = hadExt;\n    }\n    if (hadExt != 0) c46InitTileGrid(zb.?, frame_buffer != null);\n    zbResetDirtyRect(zb);",
         );
     }
 
@@ -738,13 +738,13 @@ const ZTRIANGLE_TILE_HELPERS =
 
 pub fn upgradeTinyGlZTriangleTiled(gpa: Allocator, buf: *[]u8, stats: *C46TileStats) !void {
     if (std.mem.indexOf(u8, buf.*, "pub fn zbFillTriangleFlatDt0Dw0(") == null or
-        std.mem.indexOf(u8, buf.*, C46_V8_MAGIC_SIG) != null)
+        std.mem.indexOf(u8, buf.*, P46_V8_MAGIC_SIG) != null)
     {
         return;
     }
 
     const had_hooks = std.mem.indexOf(u8, buf.*, "if (!c46PrepareTriangleTiles(") != null;
-    _ = try stripOrInsertBlockBefore(gpa, buf, C46_HDR_MARKER, "pub fn zbSetTexture(", ZTRIANGLE_TILE_HELPERS);
+    _ = try stripOrInsertBlockBefore(gpa, buf, P46_HDR_MARKER, "pub fn zbSetTexture(", ZTRIANGLE_TILE_HELPERS);
 
     if (std.mem.indexOf(u8, buf.*, "c46QuickAabbVisible(") == null) {
         _ = try applyReplaceInPlace(
@@ -834,13 +834,13 @@ const ZLINE_TILE_HELPERS =
 
 pub fn upgradeTinyGlZLineTiled(gpa: Allocator, buf: *[]u8, stats: *C46TileStats) !void {
     if (std.mem.indexOf(u8, buf.*, "pub fn zbLineZ(") == null or
-        std.mem.indexOf(u8, buf.*, C46_V8_MAGIC_SIG) != null)
+        std.mem.indexOf(u8, buf.*, P46_V8_MAGIC_SIG) != null)
     {
         return;
     }
 
     const had_hooks = std.mem.indexOf(u8, buf.*, "c46TouchLineRect(") != null;
-    _ = try stripOrInsertBlockBefore(gpa, buf, C46_HDR_MARKER, "pub fn zbLineZ(", ZLINE_TILE_HELPERS);
+    _ = try stripOrInsertBlockBefore(gpa, buf, P46_HDR_MARKER, "pub fn zbLineZ(", ZLINE_TILE_HELPERS);
 
     if (had_hooks) {
         stats.zline_entrypoints_binned += 4;
@@ -1274,7 +1274,7 @@ pub fn upgradeTinyGlResizeSimd(gpa: Allocator, buf: *[]u8, stats: *C46TileStats)
     }
 }
 
-/// Unified AST-verified entry point for `c2zig.zig` & `c46_step2_verify_bench.zig`.
+/// Unified AST-verified entry point for `c2zig.zig` & `p46_step2_verify_bench.zig`.
 pub fn upgradeTinyGlTileZBufAstWithStats(
     gpa: Allocator,
     src_z: [:0]const u8,
@@ -1328,7 +1328,7 @@ pub fn upgradeTinyGlZBufferShim(gpa: Allocator, shim_src: []const u8) ![]u8 {
     return std.fmt.allocPrint(gpa, "{s}{s}", .{ shim_src, extra });
 }
 
-test "Cycle 46 Step 2: C46TileGrid v8 zero Audit v0 regressions, AST validity, and idempotency" {
+test "Pass Step 2: C46TileGrid v8 zero Audit v0 regressions, AST validity, and idempotency" {
     const gpa = std.testing.allocator;
     const sample_zb: [:0]const u8 =
         \\pub inline fn c2zTruncCast(comptime T: type, v: anytype) T { return v; }

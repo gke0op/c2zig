@@ -66,8 +66,6 @@ pub fn main(init: std.process.Init) !void {
 
     if (std.mem.eql(u8, first, "audit")) {
         try pipeline.runAuditCmd(gpa, io, args[1..]);
-    } else if (std.mem.eql(u8, first, "smelt")) {
-        try pipeline.runSmeltCmd(gpa, io, args[1..]);
     } else if (std.mem.eql(u8, first, "transpile")) {
         try pipeline.runTranspileCmd(gpa, io, args[1..]);
     } else if (std.mem.eql(u8, first, "project") or std.mem.eql(u8, first, "workspace")) {

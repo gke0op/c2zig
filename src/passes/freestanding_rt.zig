@@ -1,6 +1,6 @@
-//! Cycle 39: Zero-`libc` Freestanding `libm`/`<string.h>` Intrinsic Synthesis,
+//! Pass: Zero-`libc` Freestanding `libm`/`<string.h>` Intrinsic Synthesis,
 //! IEEE-754 Union Lifting, Null-Pointer Canonicalization, Dead-Helper/Extern GC,
-//! Per-Pass SSA Recovery, & Sema-Proved Immutable Global Promotion (`c39_freestanding_purifier.zig`)
+//! Per-Pass SSA Recovery, & Sema-Proved Immutable Global Promotion (`freestanding_rt.zig`)
 //!
 //! Architectural Pillars:
 //!   1. **Zero-`libc` `<math.h>`, `<stdlib.h>`, & `<string.h>` `c2zExtSym` Lifting**:
@@ -30,7 +30,7 @@ const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const audit = @import("../audit.zig");
 
-pub const C39_REV: u32 = 39;
+pub const P39_REV: u32 = 39;
 
 pub const VerifyPairFn = *const fn (
     ctx: ?*anyopaque,
@@ -1264,7 +1264,7 @@ pub fn purifyFreestandingAst(gpa: Allocator, src_z: [:0]const u8) ![:0]u8 {
 // Unit Tests
 // ============================================================================
 
-test "Cycle 39: purifyFreestandingAst lifts libm + string.h externs, eliminates c2zExtSym/extern union/@ptrFromInt(0), and GCs dead helpers" {
+test "Pass: purifyFreestandingAst lifts libm + string.h externs, eliminates c2zExtSym/extern union/@ptrFromInt(0), and GCs dead helpers" {
     const gpa = std.testing.allocator;
     const sample: [:0]const u8 =
         \\const c2z_c_cc: @import("std").builtin.CallingConvention = .c;
@@ -1336,7 +1336,7 @@ test "Cycle 39: purifyFreestandingAst lifts libm + string.h externs, eliminates 
     try std.testing.expectEqual(@as(usize, 0), aud1.count(.N05));
 }
 
-test "Cycle 39: synthesized pure-Zig libm and string.h semantics match C99" {
+test "Pass: synthesized pure-Zig libm and string.h semantics match C99" {
     const S = struct {
         fn strcmp(c2z_a: [*c]const u8, c2z_b: [*c]const u8) i32 {
             const sa = std.mem.span(c2z_a);
