@@ -1,5 +1,6 @@
 # c2zig
 
+[![CI](https://img.shields.io/github/actions/workflow/status/gke0op/c2zig/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/gke0op/c2zig/actions/workflows/ci.yml)
 ![Zig 0.17.0](https://img.shields.io/badge/zig-0.17.0-f7a41d?style=flat-square)
 ![v0.1.0](https://img.shields.io/badge/version-v0.1.0-blue?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)
